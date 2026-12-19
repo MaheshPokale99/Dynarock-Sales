@@ -1,7 +1,15 @@
 import { Types } from "mongoose";
 import type { Models } from "../../database/models.js";
+import { withDefaults } from "./preferences.js";
 import type { UserDoc, UserRole, UserStatus } from "./user.model.js";
 import type { User, UserWithSecret } from "./users.types.js";
+
+const signaturesOf = (doc: UserDoc) =>
+    doc.signatures?.length
+        ? doc.signatures.map(({ id, name, html }) => ({ id, name, html }))
+        : doc.signatureHtml
+          ? [{ id: "default", name: "Default", html: doc.signatureHtml }]
+          : [];
 
 const toUser = (doc: UserDoc): UserWithSecret => ({
     id: doc._id.toHexString(),
@@ -10,6 +18,12 @@ const toUser = (doc: UserDoc): UserWithSecret => ({
     role: doc.role,
     status: doc.status,
     signatureHtml: doc.signatureHtml,
+    signatures: signaturesOf(doc),
+    defaultSignatureId: doc.signatures?.length ? doc.defaultSignatureId : doc.signatureHtml ? "default" : null,
+    designation: doc.designation ?? "",
+    phone: doc.phone ?? "",
+    avatar: doc.avatar ?? "",
+    preferences: withDefaults(doc.preferences),
     invitedBy: doc.invitedBy?.toHexString() ?? null,
     lastLoginAt: doc.lastLoginAt,
     createdAt: doc.createdAt,
@@ -29,7 +43,22 @@ interface NewUser {
     invitedBy: string | null;
 }
 
-export type UserPatch = Partial<Pick<UserDoc, "name" | "role" | "status" | "signatureHtml" | "passwordHash">>;
+export type UserPatch = Partial<
+    Pick<
+        UserDoc,
+        | "name"
+        | "role"
+        | "status"
+        | "signatureHtml"
+        | "signatures"
+        | "defaultSignatureId"
+        | "designation"
+        | "phone"
+        | "avatar"
+        | "preferences"
+        | "passwordHash"
+    >
+>;
 
 export class UsersRepository {
     constructor(private readonly models: Models) {}

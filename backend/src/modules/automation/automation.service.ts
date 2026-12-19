@@ -18,9 +18,9 @@ import { textToEmailHtml } from "../ai/draft.js";
 import type { AiService } from "../ai/ai.service.js";
 import type { ContactsRepository } from "../contacts/contacts.repository.js";
 import type { Locks } from "../locks/locks.js";
-import { renderEmail, type EmailBrand } from "../mail/email-layout.js";
 import type { MessageDoc, ThreadDoc } from "../mail/mail.model.js";
 import type { MailRepository } from "../mail/mail.repository.js";
+import type { FilesService } from "../files/files.service.js";
 import type { MailService, SendInput } from "../mail/mail.service.js";
 import type { UsersRepository } from "../users/users.repository.js";
 import type { User } from "../users/users.types.js";
@@ -28,6 +28,7 @@ import {
     DEFAULT_WINDOW,
     type EnrollmentDoc,
     type ScheduledEmailDoc,
+    type SendReceiptDoc,
     type SequenceDoc,
     type SequenceStep,
     type SettingsDoc,
@@ -38,6 +39,10 @@ import { inWindow, nextSendSlot, startOfLocalDay } from "./send-window.js";
 const SETTINGS_ID = "global";
 const LOCK = "automation";
 const BATCH = 20;
+const CLEAN_EVERY_MS = 60 * MS_PER_MINUTE;
+const UNUSED_UPLOAD_MS = 14 * MS_PER_DAY;
+const STUCK_SENDING_MS = 10 * MS_PER_MINUTE;
+const STUCK_TEXT = "The server stopped while sending this. Check Sent before sending it again.";
 const REALIGN_BATCH = 500;
 const MIN_LEAD_MS = 5 * MS_PER_MINUTE;
 const UNSUBSCRIBE_TTL_MS = 2 * 365 * MS_PER_DAY;
@@ -93,24 +98,29 @@ export interface SequenceInput {
 export interface ComposeSendInput extends SendInput {
     followUp?: { sequenceId: string } | null;
     sendAt?: Date;
+    undoSeconds?: number;
+    clientToken?: string;
 }
 
 interface Deps {
     models: Models;
     mail: MailRepository;
     mailService: MailService;
+    files: FilesService;
     contacts: ContactsRepository;
     users: UsersRepository;
     ai: AiService;
     activities: ActivitiesRepository;
     locks: Locks;
-    config: { apiUrl: string; encryptionKey: Buffer | null; brand: EmailBrand };
+    config: { apiUrl: string; encryptionKey: Buffer | null };
     logger: Logger;
     now?: () => Date;
 }
 
 export class AutomationService {
     private readonly now: () => Date;
+    private realignedAfter: string | null = null;
+    private cleanedAt = 0;
 
     constructor(private readonly deps: Deps) {
         this.now = deps.now ?? (() => new Date());
@@ -155,6 +165,7 @@ export class AutomationService {
             },
             { returnDocument: "after" },
         ).lean<SettingsDoc>();
+        await this.record("automation.updated", userId, null, { fields: Object.keys(patch) });
         return toSettingsDto(doc!);
     }
 
@@ -208,20 +219,40 @@ export class AutomationService {
 
     // ---------- sending from Compose ----------
 
-    // The email as recipients will see it, for the Compose preview.
-    preview(html: string) {
-        return { html: renderEmail(html, this.deps.config.brand) };
+    preview(user: User, input: SendInput) {
+        return this.deps.mailService.preview(user, input);
     }
 
-    // Sends now or later, and optionally starts follow-ups.
     async composeSend(user: User, input: ComposeSendInput) {
-        const { followUp, sendAt, ...mail } = input;
-        if (sendAt) return this.scheduleLater(user, mail, sendAt, followUp?.sequenceId);
+        const { clientToken, ...rest } = input;
+        if (!clientToken) return this.dispatchCompose(user, rest);
 
-        const sent = await this.deps.mailService.send(user, {
-            ...mail,
-            html: renderEmail(mail.html, this.deps.config.brand),
-        });
+        const key = `${user.id}:${clientToken}`;
+        try {
+            await this.deps.models.SendReceipt.create({ _id: key });
+        } catch (error) {
+            if (!isDuplicateKey(error)) throw error;
+            const earlier = await this.deps.models.SendReceipt.findById(key).lean<SendReceiptDoc>();
+            if (earlier?.result) return earlier.result as Awaited<ReturnType<AutomationService["dispatchCompose"]>>;
+            throw new ConflictError("This email is already being sent. Check Sent before trying again.");
+        }
+        try {
+            const result = await this.dispatchCompose(user, rest);
+            await this.deps.models.SendReceipt.updateOne({ _id: key }, { $set: { result } });
+            return result;
+        } catch (error) {
+            const unconfirmed = !(error instanceof AppError) || error.code === "SEND_UNCONFIRMED";
+            if (!unconfirmed) await this.deps.models.SendReceipt.deleteOne({ _id: key });
+            throw error;
+        }
+    }
+
+    private async dispatchCompose(user: User, input: ComposeSendInput) {
+        const { followUp, sendAt, undoSeconds, ...mail } = input;
+        if (sendAt) return this.scheduleLater(user, mail, sendAt, followUp?.sequenceId);
+        if (undoSeconds) return this.holdForUndo(user, mail, undoSeconds, followUp?.sequenceId);
+
+        const sent = await this.deps.mailService.send(user, mail);
         if (followUp) {
             await this.enroll(user.id, sent.threadId, followUp.sequenceId);
         } else if (mail.mode !== "new") {
@@ -230,13 +261,9 @@ export class AutomationService {
         return { ...sent, scheduled: false };
     }
 
-    private async scheduleLater(user: User, input: SendInput, sendAt: Date, sequenceId?: string) {
-        if (sendAt.getTime() < this.now().getTime() + MS_PER_MINUTE)
-            throw new ValidationError("Pick a time in the future");
-        if ([...input.to, ...input.cc, ...input.bcc].length === 0)
-            throw new ValidationError("Add at least one recipient");
-        const doc = await this.deps.models.ScheduledEmail.create({
-            kind: "send_later",
+    private queued(user: User, input: SendInput, sendAt: Date, sequenceId?: string) {
+        return {
+            kind: "send_later" as const,
             mode: input.mode,
             threadId: input.threadId ? new Types.ObjectId(input.threadId) : null,
             replyToMessageId: input.replyToMessageId ? new Types.ObjectId(input.replyToMessageId) : null,
@@ -246,11 +273,22 @@ export class AutomationService {
             subject: input.subject,
             html: input.html,
             attachmentFileIds: input.attachmentFileIds.map((id) => new Types.ObjectId(id)),
+            format: input.format ?? null,
+            signatureId: input.signatureId ?? null,
+            includeQuote: input.includeQuote ?? false,
+            forwardAttachments: input.forwardAttachments ?? [],
+            followUpSequenceId: sequenceId ? new Types.ObjectId(sequenceId) : null,
             sendAt,
             createdBy: new Types.ObjectId(user.id),
-            // Remembered so the plan starts when it's actually sent.
-            statusReason: sequenceId ? `followup:${sequenceId}` : "",
-        });
+        };
+    }
+
+    private async scheduleLater(user: User, input: SendInput, sendAt: Date, sequenceId?: string) {
+        if (sendAt.getTime() < this.now().getTime() + MS_PER_MINUTE)
+            throw new ValidationError("Pick a time in the future");
+        if ([...input.to, ...input.cc, ...input.bcc].length === 0)
+            throw new ValidationError("Add at least one recipient");
+        const doc = await this.deps.models.ScheduledEmail.create(this.queued(user, input, sendAt, sequenceId));
         if (input.draftId)
             await this.deps.models.Draft.deleteOne({ _id: input.draftId, userId: new Types.ObjectId(user.id) });
         return {
@@ -259,6 +297,47 @@ export class AutomationService {
             scheduled: true,
             scheduledId: doc._id.toHexString(),
             sendAt,
+        };
+    }
+
+    private async holdForUndo(user: User, input: SendInput, seconds: number, sequenceId?: string) {
+        await this.deps.mailService.validate(user, input);
+        const sendAt = new Date(this.now().getTime() + seconds * 1000);
+        const doc = await this.deps.models.ScheduledEmail.create({
+            ...this.queued(user, input, sendAt, sequenceId),
+            outbox: true,
+            draftId: input.draftId ? new Types.ObjectId(input.draftId) : null,
+        });
+        const timer = setTimeout(() => void this.deliverOutbox(doc._id), seconds * 1000 + 250);
+        timer.unref();
+        return {
+            threadId: input.threadId ?? null,
+            messageId: null,
+            scheduled: true,
+            undoable: true,
+            scheduledId: doc._id.toHexString(),
+            sendAt,
+        };
+    }
+
+    private async deliverOutbox(id: Types.ObjectId) {
+        try {
+            const claimed = await this.claim(id);
+            if (claimed) await this.deliver(claimed, true);
+        } catch (error) {
+            this.deps.logger.warn({ err: error }, "Couldn't send an email after its undo window");
+        }
+    }
+
+    async dispatch(user: User, id: string) {
+        const item = await this.requireOwnScheduled(user, id);
+        if (item.outbox && item.status === "scheduled") await this.deliverOutbox(item._id);
+        const doc = await this.deps.models.ScheduledEmail.findById(id).lean<ScheduledEmailDoc>();
+        const message = doc?.sentMessageId ? await this.deps.mail.findMessage(doc.sentMessageId.toHexString()) : null;
+        return {
+            status: doc?.status ?? "cancelled",
+            reason: doc?.statusReason ?? "",
+            threadId: message?.threadId.toHexString() ?? doc?.threadId?.toHexString() ?? null,
         };
     }
 
@@ -373,11 +452,13 @@ export class AutomationService {
                 { _id: enrollment._id, status: "active" },
                 { $set: { status: "paused" } },
             );
+            await this.record("followup.paused", userId, enrollment.threadId, {});
         } else {
             await this.deps.models.Enrollment.updateOne(
                 { _id: enrollment._id, status: "paused" },
                 { $set: { status: "active" } },
             );
+            await this.record("followup.resumed", userId, enrollment.threadId, {});
             const settings = await this.settingsDoc();
             await this.deps.models.ScheduledEmail.updateMany(
                 { enrollmentId: enrollment._id, status: "scheduled", sendAt: { $lt: this.now() } },
@@ -399,6 +480,32 @@ export class AutomationService {
             $or: [{ to: message.from.email }, { cc: message.from.email }],
         });
         for (const other of others) await this.stopForThread(other, "replied", null);
+    }
+
+    async onBounce(threadId: Types.ObjectId, emails: string[]) {
+        const messages = await this.deps.mail.messagesOf(threadId);
+        const written = new Set(
+            messages
+                .filter((m) => m.direction === "outbound")
+                .flatMap((m) => [...m.to, ...m.cc, ...m.bcc].map((a) => a.email)),
+        );
+        const contacts = await this.deps.contacts.findByEmails(emails.filter((e) => written.has(e)));
+        for (const contact of contacts) {
+            if (contact.status !== "active") continue;
+            await this.deps.contacts.update(contact._id, { status: "bounced" });
+            await this.deps.activities.record({
+                actor: { type: "system" },
+                action: "contact.bounced",
+                contactId: contact._id.toHexString(),
+                threadId: threadId.toHexString(),
+                meta: { email: contact.email },
+            });
+            const threads = await this.deps.mail.threadsFor({ contactIds: [contact._id] }, 500);
+            for (const t of threads) await this.stopForThread(t._id, "bounced", null);
+        }
+        if (contacts.length > 0) {
+            await this.deps.models.Thread.updateOne({ _id: threadId }, { $set: { latestIntent: "bounce" } });
+        }
     }
 
     // When someone replies by hand, the next follow-up waits its full delay again.
@@ -433,6 +540,7 @@ export class AutomationService {
         threadId?: string;
     }) {
         const filter: Record<string, unknown> = { status: query.status };
+        if (query.status === "scheduled") filter.outbox = { $ne: true };
         if (query.kind) filter.kind = query.kind;
         if (query.threadId) filter.threadId = new Types.ObjectId(query.threadId);
         const docs = await this.deps.models.ScheduledEmail.find(filter)
@@ -446,12 +554,32 @@ export class AutomationService {
         const settings = await this.settingsDoc();
         const start = startOfLocalDay(this.now(), settings.sendWindow.timezone);
         const end = new Date(start.getTime() + MS_PER_DAY);
-        const [today, upcoming, sentToday] = await Promise.all([
-            this.deps.models.ScheduledEmail.countDocuments({ status: "scheduled", sendAt: { $lt: end } }),
-            this.deps.models.ScheduledEmail.countDocuments({ status: "scheduled" }),
+        const [today, upcoming, held, failed, sentToday] = await Promise.all([
+            this.deps.models.ScheduledEmail.countDocuments({
+                status: "scheduled",
+                outbox: { $ne: true },
+                sendAt: { $lt: end },
+            }),
+            this.deps.models.ScheduledEmail.countDocuments({ status: "scheduled", outbox: { $ne: true } }),
+            this.deps.models.ScheduledEmail.countDocuments({
+                status: "scheduled",
+                heldReason: { $nin: ["", null] },
+            }),
+            this.deps.models.ScheduledEmail.countDocuments({
+                status: "failed",
+                updatedAt: { $gte: new Date(this.now().getTime() - 7 * MS_PER_DAY) },
+            }),
             this.sentToday(settings),
         ]);
-        return { today, upcoming, sentToday, dailyCap: settings.dailySendCap, paused: settings.automationPaused };
+        return {
+            today,
+            upcoming,
+            held,
+            failed,
+            sentToday,
+            dailyCap: settings.dailySendCap,
+            paused: settings.automationPaused,
+        };
     }
 
     // Saving new text counts as reviewing it, so a held follow-up is released.
@@ -508,7 +636,7 @@ export class AutomationService {
         ).lean<ScheduledEmailDoc>();
         if (!doc) throw new ConflictError("This email isn't scheduled any more.");
         if (doc.kind === "follow_up" && doc.threadId) await this.stopForThread(doc.threadId, "manual", userId);
-        else await this.recordScheduled("followup.cancelled", userId, doc, {});
+        else await this.recordScheduled(doc.outbox ? "email.undone" : "followup.cancelled", userId, doc, {});
     }
 
     // Admins can push anything out; others only their own, and follow-ups still respect the pause and daily cap.
@@ -592,9 +720,33 @@ export class AutomationService {
     // ---------- the worker ----------
 
     // Sends everything that is due. Safe to call from several servers.
+    private async cleanUp() {
+        const { models, files } = this.deps;
+        await models.Suggestion.updateMany(
+            { status: "sending", updatedAt: { $lt: new Date(Date.now() - STUCK_SENDING_MS) } },
+            { $set: { status: "pending" }, $addToSet: { warnings: STUCK_TEXT } },
+        );
+        if (Date.now() - this.cleanedAt < CLEAN_EVERY_MS) return;
+        this.cleanedAt = Date.now();
+        const [drafts, queued] = await Promise.all([
+            models.Draft.distinct("attachments.fileId"),
+            models.ScheduledEmail.distinct("attachmentFileIds", {
+                status: { $in: ["scheduled", "sending", "failed"] },
+            }),
+        ]);
+        const inUse = new Set([...drafts, ...queued].map(String));
+        const removed = await files.removeUnused(inUse, new Date(Date.now() - UNUSED_UPLOAD_MS));
+        if (removed > 0) this.deps.logger.info({ removed }, "Removed uploads that no draft or email uses");
+    }
+
     async runDue(): Promise<number> {
         return (
             (await this.deps.locks.withLock(LOCK, 5 * MS_PER_MINUTE, async () => {
+                await this.deps.models.ScheduledEmail.updateMany(
+                    { status: "sending", updatedAt: { $lt: new Date(Date.now() - STUCK_SENDING_MS) } },
+                    { $set: { status: "failed", statusReason: STUCK_TEXT } },
+                );
+                await this.cleanUp();
                 await this.realignAfterOurMail();
                 const due = await this.deps.models.ScheduledEmail.find({
                     status: "scheduled",
@@ -639,6 +791,13 @@ export class AutomationService {
     // We emailed someone after their follow-up was planned (from the app or straight from Gmail):
     // move it to that email plus the step's delay, so the Follow-ups page shows the real date right away.
     private async realignAfterOurMail() {
+        const newest = await this.deps.models.Message.findOne()
+            .sort({ _id: -1 })
+            .select("_id")
+            .lean<{ _id: Types.ObjectId }>();
+        const marker = newest?._id.toHexString() ?? null;
+        if (marker === this.realignedAfter) return;
+        this.realignedAfter = marker;
         const pending = await this.deps.models.ScheduledEmail.find({ kind: "follow_up", status: "scheduled" })
             .limit(REALIGN_BATCH)
             .lean<ScheduledEmailDoc[]>();
@@ -812,12 +971,6 @@ export class AutomationService {
         }
 
         const unsubscribe = isFollowUp ? await this.unsubscribeUrlForThread(item.threadId) : null;
-        // Follow-ups are written without a signature, so add the sender's like Compose does.
-        const signature = isFollowUp && user.signatureHtml ? `<p>--<br>${user.signatureHtml}</p>` : "";
-        const html = renderEmail(
-            `${item.html}${signature}${unsubscribe ? footer(unsubscribe) : ""}`,
-            this.deps.config.brand,
-        );
         try {
             const sent = await this.deps.mailService.send(
                 user,
@@ -829,10 +982,18 @@ export class AutomationService {
                     cc: item.cc,
                     bcc: item.bcc,
                     subject: item.subject,
-                    html,
+                    html: item.html,
                     attachmentFileIds: item.attachmentFileIds.map((id) => id.toHexString()),
+                    format: item.format ?? undefined,
+                    signatureId: isFollowUp ? "default" : item.signatureId,
+                    includeQuote: item.includeQuote ?? false,
+                    forwardAttachments: item.forwardAttachments ?? [],
+                    draftId: item.draftId?.toHexString(),
                 },
-                { origin: isFollowUp ? "app_followup" : "app_scheduled", listUnsubscribe: unsubscribe ?? undefined },
+                {
+                    origin: isFollowUp ? "app_followup" : item.outbox ? undefined : "app_scheduled",
+                    listUnsubscribe: unsubscribe ?? undefined,
+                },
             );
             await this.deps.models.ScheduledEmail.updateOne(
                 { _id: item._id },
@@ -856,7 +1017,8 @@ export class AutomationService {
             if (enrollment?.status === "active") await this.scheduleNext(enrollment);
             return;
         }
-        const pending = /^followup:([a-f0-9]{24})$/.exec(item.statusReason)?.[1];
+        const pending =
+            item.followUpSequenceId?.toHexString() ?? /^followup:([a-f0-9]{24})$/.exec(item.statusReason)?.[1];
         if (pending)
             await this.enroll(user.id, threadId, pending).catch((e: unknown) =>
                 this.deps.logger.warn({ err: e }, "Couldn't start follow-ups after a scheduled send"),
@@ -869,7 +1031,11 @@ export class AutomationService {
         const reasons =
             error instanceof AppError ? ((error.details as { reasons?: string[] } | undefined)?.reasons ?? []) : [];
         const blocked = message.startsWith("Can't email");
-        if (blocked) {
+        const unconfirmed = !(error instanceof AppError) || error.code === "SEND_UNCONFIRMED";
+        if (item.outbox || unconfirmed) {
+            await this.finish(item, "failed", unconfirmed && !(error instanceof AppError) ? STUCK_TEXT : message);
+            if (item.kind === "follow_up" && item.threadId) await this.stopForThread(item.threadId, "failed", null);
+        } else if (blocked) {
             await this.finish(item, "skipped", [message, ...reasons].join(" "));
             if (item.kind === "follow_up" && item.threadId)
                 await this.stopForThread(item.threadId, "unsubscribed", null);
@@ -952,6 +1118,7 @@ export class AutomationService {
                 bcc: d.bcc,
                 subject: d.subject,
                 html: d.html,
+                attachmentCount: d.attachmentFileIds.length + (d.forwardAttachments?.length ?? 0),
                 sendAt: d.sendAt,
                 status: d.status,
                 statusReason: d.statusReason.startsWith("followup:") ? "" : d.statusReason,
@@ -1027,6 +1194,3 @@ const STOP_TEXT: Record<StopReason, string> = {
 
 const holdReason = (warnings: string[]) =>
     warnings.length ? `Check before it sends: ${warnings.join(" ")}`.slice(0, 1000) : "";
-
-const footer = (url: string) =>
-    `<p style="margin-top:24px;font-size:12px;color:#888">If you’d rather not hear from us, <a href="${url}">unsubscribe here</a>.</p>`;

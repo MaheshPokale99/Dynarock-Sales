@@ -16,6 +16,10 @@ import { createFilesRoutes } from "../modules/files/files.routes.js";
 import { createMailRoutes } from "../modules/mail/mail.routes.js";
 import { createMailboxRoutes } from "../modules/mailbox/mailbox.routes.js";
 import { createSystemRoutes } from "../modules/system/system.routes.js";
+import { createActivitiesRoutes } from "../modules/activities/activities.http.js";
+import { createRemindersRoutes } from "../modules/reminders/reminders.js";
+import { createSearchRoutes } from "../modules/search/search.js";
+import { createWorkspaceRoutes } from "../modules/workspace/workspace.http.js";
 import { createUsersRoutes } from "../modules/users/users.routes.js";
 
 const SENDS_PER_MINUTE = 20;
@@ -51,6 +55,10 @@ export function createV1Routes({ config, controllers }: Container) {
         .route("/organizations", createOrganizationsRoutes(controllers.organizations))
         .route("/knowledge", createKnowledgeRoutes(controllers.knowledge))
         .route("/templates", createTemplatesRoutes(controllers.templates))
+        .route("/workspace", createWorkspaceRoutes(controllers.workspace))
+        .route("/reminders", createRemindersRoutes(controllers.reminders))
+        .route("/search", createSearchRoutes(controllers.search))
+        .route("/activities", createActivitiesRoutes(controllers.activities))
         .route("/analytics", createAnalyticsRoutes(controllers.analytics))
         .route("/", createAiRoutes(controllers.ai, aiLimit))
         .route("/", createAutomationRoutes(controllers.automation))

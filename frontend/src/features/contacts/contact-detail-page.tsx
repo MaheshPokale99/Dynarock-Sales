@@ -1,96 +1,100 @@
 "use client";
 
-import { ArrowLeft, Ban, Building2, Mail, Phone, PenSquare } from "lucide-react";
+import {
+    ArrowLeft,
+    Ban,
+    Building2,
+    CalendarPlus,
+    Check,
+    Mail,
+    Pencil,
+    PenSquare,
+    Phone,
+    StickyNote,
+} from "lucide-react";
 import Link from "next/link";
-import { useParams } from "next/navigation";
-import { useMemo, useState } from "react";
+import { useParams, useRouter } from "next/navigation";
+import { useMemo } from "react";
 import { toast } from "sonner";
+import { ConfirmDelete } from "@/components/common/confirm-delete";
+import { IconButton } from "@/components/common/icon-button";
 import { ErrorState, PageSkeleton } from "@/components/common/page-header";
 import { UserAvatar } from "@/components/common/user-avatar";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
-import { Field, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui/field";
-import { Input } from "@/components/ui/input";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Spinner } from "@/components/ui/spinner";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Textarea } from "@/components/ui/textarea";
 import { useMe } from "@/hooks/use-auth";
-import { useContact, useUpdateContact } from "@/hooks/use-contacts";
+import { useContact, useDeleteContact, useUpdateContact } from "@/hooks/use-contacts";
+import { useReminders, useUpdateReminder } from "@/hooks/use-reminders";
 import { useTeam } from "@/hooks/use-team";
-import { errorMessage, type Contact, type ContactInput, type ContactRole, type ContactStatus } from "@/lib/api";
-import { CONTACT_ROLE_LABELS, CONTACT_STATUS_LABELS, options } from "@/lib/labels";
+import { errorMessage, type Contact, type ContactInput } from "@/lib/api";
+import { whenLabel } from "@/lib/datetime";
+import { CONTACT_ROLE_LABELS, CONTACT_STATUS_LABELS } from "@/lib/labels";
+import { fullTime } from "@/lib/mail-format";
+import { cn } from "@/lib/utils";
 import { useCompose } from "../compose/compose-provider";
+import { ContactDialog } from "./contact-dialog";
 import { ConversationList } from "./conversation-list";
-import { OrganizationSelect, OwnerSelect, StageSelect } from "./pickers";
+import { NoteDialog } from "./note-dialog";
+import { OwnerSelect, StageSelect } from "./pickers";
+import { ReminderDialog } from "./reminder-dialog";
 import { Timeline } from "./timeline";
 
 export function ContactDetailPage() {
     const { id } = useParams<{ id: string }>();
+    const router = useRouter();
     const query = useContact(id);
     const update = useUpdateContact();
+    const remove = useDeleteContact();
     const compose = useCompose();
+    const { data: me } = useMe();
     const { data: team } = useTeam();
     const teamNames = useMemo(() => new Map((team ?? []).map((m) => [m.id, m.name])), [team]);
 
     if (query.isError) return <ErrorState message={errorMessage(query.error)} onRetry={() => void query.refetch()} />;
     if (query.isPending) return <PageSkeleton />;
     const { contact, threads, activities } = query.data;
+    const name = contact.name || contact.email;
 
-    const save = (body: ContactInput, done = "Saved") =>
+    const save = (body: ContactInput, done: string) =>
         update.mutate(
             { id: contact.id, ...body },
             { onSuccess: () => toast.success(done), onError: (e) => toast.error(errorMessage(e)) },
         );
 
     return (
-        <div className="space-y-6">
-            <Button variant="ghost" size="sm" nativeButton={false} render={<Link href="/contacts" />} className="-ml-2">
-                <ArrowLeft data-icon="inline-start" />
-                Contacts
-            </Button>
-
-            <div className="flex flex-wrap items-start gap-4">
-                <UserAvatar name={contact.name || contact.email} className="size-12" />
-                <div className="min-w-0 flex-1">
-                    <h1 className="font-heading text-xl font-semibold tracking-tight wrap-anywhere sm:text-2xl">
-                        {contact.name || contact.email}
-                    </h1>
-                    <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted-foreground">
-                        <span className="inline-flex min-w-0 items-center gap-1.5 wrap-anywhere">
-                            <Mail className="size-3.5 shrink-0" aria-hidden />
-                            {contact.email}
-                        </span>
-                        {contact.phone && (
-                            <span className="inline-flex items-center gap-1.5">
-                                <Phone className="size-3.5" aria-hidden />
-                                {contact.phone}
-                            </span>
-                        )}
-                        {contact.organization && (
-                            <Link
-                                href={`/organizations/${contact.organization.id}`}
-                                className="inline-flex items-center gap-1.5 hover:text-foreground hover:underline"
-                            >
-                                <Building2 className="size-3.5" aria-hidden />
-                                {contact.organization.name}
-                            </Link>
-                        )}
-                        <span>
-                            {[contact.designation, contact.role !== "other" ? CONTACT_ROLE_LABELS[contact.role] : ""]
-                                .filter(Boolean)
-                                .join(" · ")}
-                        </span>
-                    </div>
+        <div className="space-y-4">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-3">
+                <IconButton
+                    label="All contacts"
+                    nativeButton={false}
+                    render={<Link href="/contacts" />}
+                    className="-ml-2"
+                >
+                    <ArrowLeft aria-hidden />
+                </IconButton>
+                <UserAvatar name={name} className="size-10" />
+                <div className="min-w-0 flex-1 basis-52">
+                    <h1 className="truncate font-heading text-xl font-semibold tracking-tight">{name}</h1>
+                    <p className="truncate text-sm text-muted-foreground">
+                        {[
+                            contact.designation || (contact.role !== "other" ? CONTACT_ROLE_LABELS[contact.role] : ""),
+                            contact.organization?.name,
+                        ]
+                            .filter(Boolean)
+                            .join(", ") || contact.email}
+                    </p>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
-                    <StageSelect
-                        value={contact.stage}
-                        onChange={(stage, lostReason) => save({ stage, lostReason }, "Stage updated")}
-                        disabled={update.isPending}
-                    />
-                    <OwnerSelect value={contact.ownerId} onChange={(ownerId) => save({ ownerId }, "Owner updated")} />
+                    <ReminderDialog contactId={contact.id} trigger={<Button variant="outline" />}>
+                        <CalendarPlus data-icon="inline-start" />
+                        Remind me
+                    </ReminderDialog>
+                    <NoteDialog contactId={contact.id} trigger={<Button variant="outline" />}>
+                        <StickyNote data-icon="inline-start" />
+                        Add note
+                    </NoteDialog>
                     <Button
                         onClick={() => compose.open({ to: [contact.email] })}
                         disabled={contact.status !== "active"}
@@ -106,170 +110,167 @@ export function ContactDetailPage() {
                     <Ban aria-hidden />
                     <AlertTitle>{CONTACT_STATUS_LABELS[contact.status]}</AlertTitle>
                     <AlertDescription>
-                        Emails to this person are blocked. Change the status under Details if that’s wrong.
+                        Emails to this person are blocked.{" "}
+                        {me?.role === "admin"
+                            ? "Edit the contact to change the status if that’s wrong."
+                            : "Ask an admin if that’s wrong."}
                     </AlertDescription>
                 </Alert>
             )}
-            {contact.stage === "lost" && contact.lostReason && (
-                <p className="text-sm text-muted-foreground">Lost: “{contact.lostReason}”</p>
-            )}
 
-            <Tabs defaultValue="conversations">
-                <TabsList>
-                    <TabsTrigger value="conversations">Conversations ({threads.length})</TabsTrigger>
-                    <TabsTrigger value="timeline">Timeline</TabsTrigger>
-                    <TabsTrigger value="details">Details</TabsTrigger>
-                </TabsList>
-                <TabsContent value="conversations" className="pt-4">
-                    <ConversationList threads={threads} emptyText="Emails with this person will show up here." />
-                </TabsContent>
-                <TabsContent value="timeline" className="pt-4">
-                    <Timeline activities={activities} teamNames={teamNames} />
-                </TabsContent>
-                <TabsContent value="details" className="pt-4">
-                    <DetailsForm
-                        key={contact.updatedAt}
-                        contact={contact}
-                        saving={update.isPending}
-                        onSave={(b) => save(b)}
-                    />
-                </TabsContent>
-            </Tabs>
+            <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_19rem]">
+                <Tabs defaultValue="conversations" className="min-w-0 max-lg:order-2">
+                    <TabsList>
+                        <TabsTrigger value="conversations">Conversations ({threads.length})</TabsTrigger>
+                        <TabsTrigger value="timeline">Timeline</TabsTrigger>
+                    </TabsList>
+                    <TabsContent value="conversations" className="pt-2">
+                        <ConversationList threads={threads} emptyText="Emails with this person will show up here." />
+                    </TabsContent>
+                    <TabsContent value="timeline" className="pt-2">
+                        <Timeline activities={activities} teamNames={teamNames} />
+                    </TabsContent>
+                </Tabs>
+
+                <aside className="space-y-4" aria-label="Contact details">
+                    <section className="rounded-lg border bg-card">
+                        <header className="flex items-center justify-between border-b py-1.5 pr-2 pl-4">
+                            <h2 className="text-sm font-semibold">Details</h2>
+                            <div className="flex items-center">
+                                <ContactDialog
+                                    contact={contact}
+                                    trigger={<Button variant="ghost" size="icon-sm" aria-label="Edit contact" />}
+                                >
+                                    <Pencil aria-hidden />
+                                </ContactDialog>
+                                {me?.role === "admin" && threads.length === 0 && (
+                                    <ConfirmDelete
+                                        name={name}
+                                        what="contact"
+                                        onConfirm={() =>
+                                            remove.mutate(contact.id, {
+                                                onSuccess: () => {
+                                                    toast.success(`${name} deleted`);
+                                                    router.replace("/contacts");
+                                                },
+                                                onError: (e) => toast.error(errorMessage(e)),
+                                            })
+                                        }
+                                    />
+                                )}
+                            </div>
+                        </header>
+                        <div className="space-y-3 p-4">
+                            <div className="grid grid-cols-2 gap-2">
+                                <StageSelect
+                                    className="w-full min-w-0"
+                                    value={contact.stage}
+                                    onChange={(stage, lostReason) => save({ stage, lostReason }, "Stage updated")}
+                                    disabled={update.isPending}
+                                />
+                                <OwnerSelect
+                                    className="w-full min-w-0"
+                                    value={contact.ownerId}
+                                    onChange={(ownerId) => save({ ownerId }, "Owner updated")}
+                                />
+                            </div>
+                            {contact.stage === "lost" && contact.lostReason && (
+                                <p className="text-xs text-muted-foreground">Lost: {contact.lostReason}</p>
+                            )}
+                            <Facts contact={contact} />
+                        </div>
+                    </section>
+                    <ContactReminders contactId={contact.id} />
+                </aside>
+            </div>
         </div>
     );
 }
 
-function DetailsForm({
-    contact,
-    saving,
-    onSave,
-}: {
-    contact: Contact;
-    saving: boolean;
-    onSave: (b: ContactInput) => void;
-}) {
-    const [form, setForm] = useState({
-        name: contact.name,
-        designation: contact.designation,
-        phone: contact.phone,
-        notes: contact.notes,
-        tags: contact.tags.join(", "),
-    });
-    const [role, setRole] = useState<ContactRole>(contact.role);
-    const [status, setStatus] = useState<ContactStatus>(contact.status);
-    const [org, setOrg] = useState(contact.organizationId);
-    const { data: me } = useMe();
-    const statusLocked = contact.status !== "active" && me?.role !== "admin";
-    const set = (k: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) =>
-        setForm((f) => ({ ...f, [k]: e.target.value }));
-
+function Facts({ contact }: { contact: Contact }) {
     return (
-        <Card className="max-w-3xl">
-            <form
-                className="contents"
-                onSubmit={(e) => {
-                    e.preventDefault();
-                    onSave({
-                        ...form,
-                        tags: form.tags
-                            .split(",")
-                            .map((t) => t.trim())
-                            .filter(Boolean),
-                        role,
-                        status,
-                        organizationId: org,
-                    });
-                }}
-            >
-                <CardHeader>
-                    <CardTitle>Details</CardTitle>
-                </CardHeader>
-                <CardContent className="pt-6">
-                    <FieldGroup className="grid gap-4 sm:grid-cols-2">
-                        <Field>
-                            <FieldLabel htmlFor="d-name">Name</FieldLabel>
-                            <Input id="d-name" value={form.name} onChange={set("name")} />
-                        </Field>
-                        <Field>
-                            <FieldLabel htmlFor="d-role">Role</FieldLabel>
-                            <Select
-                                value={role}
-                                onValueChange={(v) => setRole(v as ContactRole)}
-                                items={options(CONTACT_ROLE_LABELS)}
-                            >
-                                <SelectTrigger id="d-role" className="w-full">
-                                    <SelectValue />
-                                </SelectTrigger>
-                                <SelectContent>
-                                    {options(CONTACT_ROLE_LABELS).map((o) => (
-                                        <SelectItem key={o.value} value={o.value}>
-                                            {o.label}
-                                        </SelectItem>
-                                    ))}
-                                </SelectContent>
-                            </Select>
-                        </Field>
-                        <Field>
-                            <FieldLabel htmlFor="d-designation">Designation</FieldLabel>
-                            <Input id="d-designation" value={form.designation} onChange={set("designation")} />
-                        </Field>
-                        <Field>
-                            <FieldLabel htmlFor="d-phone">Phone</FieldLabel>
-                            <Input id="d-phone" value={form.phone} onChange={set("phone")} />
-                        </Field>
-                        <Field>
-                            <FieldLabel htmlFor="d-org">College</FieldLabel>
-                            <OrganizationSelect id="d-org" value={org} onChange={setOrg} />
-                        </Field>
-                        <Field>
-                            <FieldLabel htmlFor="d-status">Email status</FieldLabel>
-                            <Select
-                                value={status}
-                                onValueChange={(v) => setStatus(v as ContactStatus)}
-                                items={options(CONTACT_STATUS_LABELS)}
-                                disabled={statusLocked}
-                            >
-                                <SelectTrigger id="d-status" className="w-full">
-                                    <SelectValue />
-                                </SelectTrigger>
-                                <SelectContent>
-                                    {options(CONTACT_STATUS_LABELS).map((o) => (
-                                        <SelectItem key={o.value} value={o.value}>
-                                            {o.label}
-                                        </SelectItem>
-                                    ))}
-                                </SelectContent>
-                            </Select>
-                            {statusLocked && <FieldDescription>Only an admin can change this.</FieldDescription>}
-                        </Field>
-                        <Field className="sm:col-span-2">
-                            <FieldLabel htmlFor="d-tags">Tags</FieldLabel>
-                            <Input
-                                id="d-tags"
-                                value={form.tags}
-                                onChange={set("tags")}
-                                placeholder="hot lead, tier 2 city"
-                            />
-                        </Field>
-                        <Field className="sm:col-span-2">
-                            <FieldLabel htmlFor="d-notes">Notes</FieldLabel>
-                            <Textarea
-                                id="d-notes"
-                                rows={5}
-                                value={form.notes}
-                                onChange={set("notes")}
-                                placeholder="Uses Tally for fees, contract renews in March…"
-                            />
-                        </Field>
-                    </FieldGroup>
-                </CardContent>
-                <CardFooter className="justify-end pt-6">
-                    <Button type="submit" disabled={saving}>
-                        {saving && <Spinner data-icon="inline-start" />}
-                        Save details
-                    </Button>
-                </CardFooter>
-            </form>
-        </Card>
+        <div className="space-y-2 text-sm">
+            <div className="flex items-center gap-2">
+                <Mail className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+                <span className="min-w-0 wrap-anywhere">{contact.email}</span>
+            </div>
+            {contact.phone && (
+                <a href={`tel:${contact.phone.replace(/\s/g, "")}`} className="flex items-center gap-2 hover:underline">
+                    <Phone className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+                    {contact.phone}
+                </a>
+            )}
+            {contact.organization && (
+                <Link
+                    href={`/organizations/${contact.organization.id}`}
+                    className="flex items-center gap-2 hover:underline"
+                >
+                    <Building2 className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+                    <span className="min-w-0 truncate">{contact.organization.name}</span>
+                </Link>
+            )}
+            {contact.tags.length > 0 && (
+                <div className="flex flex-wrap gap-1">
+                    {contact.tags.map((t) => (
+                        <Badge
+                            key={t}
+                            variant="secondary"
+                            render={<Link href={`/contacts?tag=${encodeURIComponent(t)}`} />}
+                        >
+                            {t}
+                        </Badge>
+                    ))}
+                </div>
+            )}
+            {contact.notes && (
+                <p className="rounded-md bg-muted/60 px-2.5 py-2 text-sm whitespace-pre-wrap">{contact.notes}</p>
+            )}
+            <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 border-t pt-2 text-xs">
+                <dt className="text-muted-foreground">Last emailed</dt>
+                <dd className="text-right">{contact.lastContactedAt ? fullTime(contact.lastContactedAt) : "Never"}</dd>
+                <dt className="text-muted-foreground">Last reply</dt>
+                <dd className="text-right">{contact.lastRepliedAt ? fullTime(contact.lastRepliedAt) : "None yet"}</dd>
+                <dt className="text-muted-foreground">Added</dt>
+                <dd className="text-right">{fullTime(contact.createdAt)}</dd>
+            </dl>
+        </div>
+    );
+}
+
+function ContactReminders({ contactId }: { contactId: string }) {
+    const { data } = useReminders({ contactId, scope: "all", done: "false" });
+    const update = useUpdateReminder();
+    if (!data?.length) return null;
+    return (
+        <section className="rounded-lg border bg-card">
+            <h2 className="border-b px-4 py-2 text-sm font-semibold">Reminders</h2>
+            <ul className="divide-y">
+                {data.map((r) => (
+                    <li key={r.id} className="flex items-center gap-2 py-2 pr-2 pl-4">
+                        <div className="min-w-0 flex-1">
+                            <div className="truncate text-sm">{r.title}</div>
+                            <div className={cn("text-xs text-muted-foreground", r.overdue && "text-destructive")}>
+                                {r.overdue ? "Overdue, " : ""}
+                                {whenLabel(r.dueAt)}
+                            </div>
+                        </div>
+                        <IconButton
+                            label="Mark as done"
+                            onClick={() =>
+                                update.mutate(
+                                    { id: r.id, done: true },
+                                    {
+                                        onSuccess: () => toast.success("Reminder done"),
+                                        onError: (e) => toast.error(errorMessage(e)),
+                                    },
+                                )
+                            }
+                        >
+                            <Check aria-hidden />
+                        </IconButton>
+                    </li>
+                ))}
+            </ul>
+        </section>
     );
 }

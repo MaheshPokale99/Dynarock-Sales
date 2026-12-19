@@ -1,3 +1,5 @@
+import { formatDate, formatDateTime } from "@/lib/format";
+
 export function timeAgo(iso: string): string {
     const mins = Math.max(0, Math.round((Date.now() - Date.parse(iso)) / 60_000));
     if (mins < 1) return "just now";
@@ -8,8 +10,6 @@ export function timeAgo(iso: string): string {
     return days === 1 ? "yesterday" : `${days}d ago`;
 }
 
-export const dateTime = (iso: string) =>
-    new Date(iso).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
+export const dateTime = (iso: string) => formatDateTime(iso);
 
-export const fullDate = (iso: string) =>
-    new Date(iso).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
+export const fullDate = (iso: string) => formatDate(iso);

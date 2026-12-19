@@ -5,7 +5,6 @@ import { useState } from "react";
 import { EmptyState, ErrorState, PageHeader } from "@/components/common/page-header";
 import { UserAvatar } from "@/components/common/user-avatar";
 import { Badge } from "@/components/ui/badge";
-import { Card } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { useMe } from "@/hooks/use-auth";
@@ -53,14 +52,14 @@ export function TeamPage() {
         <>
             <PageHeader
                 title="Team"
-                description="Everyone here can see every client and conversation. Admins also manage the team, mailbox and automation."
+                description="Everyone sees every client and conversation. Admins also manage the team, mailbox, branding and automation."
                 actions={<InviteDialog onInvited={setInvitation} />}
             />
 
             {team.isError ? (
                 <ErrorState message={errorMessage(team.error)} onRetry={() => void team.refetch()} />
             ) : team.isPending ? (
-                <Skeleton className="h-64 rounded-xl" />
+                <Skeleton className="h-64 rounded-lg" />
             ) : team.data.length <= 1 ? (
                 <div className="space-y-4">
                     <MembersTable members={team.data} meId={me?.id} onInvite={setInvitation} />
@@ -94,7 +93,7 @@ function MembersTable({
     onInvite: (invitation: Invitation) => void;
 }) {
     return (
-        <Card className="py-0">
+        <div className="overflow-hidden rounded-lg border bg-card">
             <Table>
                 <TableHeader>
                     <TableRow>
@@ -112,7 +111,11 @@ function MembersTable({
                         <TableRow key={member.id} className={member.status === "disabled" ? "opacity-60" : undefined}>
                             <TableCell className="pl-4">
                                 <div className="flex items-center gap-3">
-                                    <UserAvatar name={member.name} className="size-8 max-sm:hidden" />
+                                    <UserAvatar
+                                        name={member.name}
+                                        image={member.avatar}
+                                        className="size-8 max-sm:hidden"
+                                    />
                                     <div className="max-w-[44vw] min-w-0 sm:max-w-none">
                                         <div className="truncate font-medium">
                                             {member.name}
@@ -122,7 +125,9 @@ function MembersTable({
                                                 </span>
                                             )}
                                         </div>
-                                        <div className="truncate text-xs text-muted-foreground">{member.email}</div>
+                                        <div className="truncate text-xs text-muted-foreground">
+                                            {[member.designation, member.email].filter(Boolean).join(" · ")}
+                                        </div>
                                         <div className="mt-1 sm:hidden">
                                             <StatusBadge member={member} />
                                         </div>
@@ -147,6 +152,6 @@ function MembersTable({
                     ))}
                 </TableBody>
             </Table>
-        </Card>
+        </div>
     );
 }

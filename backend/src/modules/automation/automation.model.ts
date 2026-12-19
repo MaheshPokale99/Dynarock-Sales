@@ -1,4 +1,5 @@
 import { Schema, type Types } from "mongoose";
+import { EMAIL_FORMATS, type EmailFormat } from "../mail/email-layout.js";
 
 export interface SendWindow {
     // 0 = Sunday ... 6 = Saturday
@@ -129,6 +130,13 @@ export interface ScheduledEmailDoc {
     subject: string;
     html: string;
     attachmentFileIds: Types.ObjectId[];
+    format: EmailFormat | null;
+    signatureId: string | null;
+    includeQuote: boolean;
+    forwardAttachments: number[];
+    followUpSequenceId: Types.ObjectId | null;
+    outbox: boolean;
+    draftId: Types.ObjectId | null;
     sendAt: Date;
     status: ScheduledStatus;
     statusReason: string;
@@ -157,6 +165,13 @@ export const scheduledEmailSchema = new Schema<ScheduledEmailDoc>(
         subject: { type: String, default: "" },
         html: { type: String, default: "" },
         attachmentFileIds: { type: [Schema.Types.ObjectId], default: [] },
+        format: { type: String, enum: [...EMAIL_FORMATS, null], default: null },
+        signatureId: { type: String, default: null },
+        includeQuote: { type: Boolean, default: false },
+        forwardAttachments: { type: [Number], default: [] },
+        followUpSequenceId: { type: Schema.Types.ObjectId, default: null },
+        outbox: { type: Boolean, default: false },
+        draftId: { type: Schema.Types.ObjectId, default: null },
         sendAt: { type: Date, required: true },
         status: { type: String, enum: SCHEDULED_STATUSES, default: "scheduled" },
         statusReason: { type: String, default: "" },
@@ -171,6 +186,18 @@ export const scheduledEmailSchema = new Schema<ScheduledEmailDoc>(
     },
     { timestamps: true },
 );
+
+export interface SendReceiptDoc {
+    _id: string;
+    result: unknown;
+    createdAt: Date;
+}
+
+export const sendReceiptSchema = new Schema<SendReceiptDoc>(
+    { _id: { type: String }, result: { type: Schema.Types.Mixed, default: null } },
+    { timestamps: { createdAt: true, updatedAt: false }, versionKey: false },
+);
+sendReceiptSchema.index({ createdAt: 1 }, { expireAfterSeconds: 86_400 });
 
 scheduledEmailSchema.index({ status: 1, sendAt: 1 });
 scheduledEmailSchema.index({ threadId: 1, status: 1 });

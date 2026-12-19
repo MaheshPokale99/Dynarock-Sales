@@ -45,6 +45,9 @@ export interface ThreadDoc {
     organizationId: Types.ObjectId | null;
     latestIntent: Intent | null;
     aiSummary: string;
+    starredBy: Types.ObjectId[];
+    pinned: boolean;
+    snoozedUntil: Date | null;
     createdAt: Date;
     updatedAt: Date;
 }
@@ -70,6 +73,9 @@ export const threadSchema = new Schema<ThreadDoc>(
         organizationId: { type: Schema.Types.ObjectId, ref: "Organization", default: null },
         latestIntent: { type: String, enum: [...INTENTS, null], default: null },
         aiSummary: { type: String, default: "" },
+        starredBy: { type: [Schema.Types.ObjectId], default: [] },
+        pinned: { type: Boolean, default: false },
+        snoozedUntil: { type: Date, default: null },
     },
     { timestamps: true },
 );
@@ -82,12 +88,18 @@ threadSchema.index({ updatedAt: -1 });
 threadSchema.index({ state: 1, lastMessageAt: -1 });
 threadSchema.index({ senderIds: 1, lastMessageAt: -1 });
 threadSchema.index({ "participants.email": 1 });
+threadSchema.index({ unread: 1, lastMessageAt: -1 });
+threadSchema.index({ lastOutboundAt: -1 });
+threadSchema.index({ starredBy: 1, lastMessageAt: -1 });
+threadSchema.index({ pinned: 1, lastMessageAt: -1 });
+threadSchema.index({ snoozedUntil: 1 });
 
 export interface AttachmentDoc {
     filename: string;
     mimeType: string;
     size: number;
     gmailAttachmentId: string;
+    contentId?: string;
 }
 
 export interface MessageClassification {
@@ -150,7 +162,13 @@ export const messageSchema = new Schema<MessageDoc>(
         attachments: {
             type: [
                 new Schema(
-                    { filename: String, mimeType: String, size: Number, gmailAttachmentId: String },
+                    {
+                        filename: String,
+                        mimeType: String,
+                        size: Number,
+                        gmailAttachmentId: String,
+                        contentId: String,
+                    },
                     { _id: false },
                 ),
             ],
@@ -171,3 +189,6 @@ messageSchema.index({ gmailMessageId: 1 }, { unique: true });
 messageSchema.index({ threadId: 1, sentAt: 1 });
 messageSchema.index({ direction: 1, sentAt: -1 });
 messageSchema.index({ sentByUserId: 1, sentAt: -1 });
+messageSchema.index({ "from.email": 1, sentAt: -1 });
+messageSchema.index({ "to.email": 1, sentAt: -1 });
+messageSchema.index({ subject: "text", text: "text" }, { name: "message_text", default_language: "none" });

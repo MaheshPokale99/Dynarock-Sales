@@ -1,6 +1,7 @@
 "use client";
 
-import { CalendarClock, ChevronDown } from "lucide-react";
+import { CalendarClock, ChevronDown, LayoutTemplate, PenLine, Repeat2 } from "lucide-react";
+import Link from "next/link";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import {
@@ -18,104 +19,206 @@ import {
     DropdownMenuGroup,
     DropdownMenuItem,
     DropdownMenuLabel,
+    DropdownMenuRadioGroup,
+    DropdownMenuRadioItem,
     DropdownMenuSeparator,
     DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { Field, FieldError, FieldLabel } from "@/components/ui/field";
+import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Switch } from "@/components/ui/switch";
-import type { Sequence } from "@/lib/api";
+import { usePreferences } from "@/hooks/use-preferences";
+import type { EmailFormat, Sequence, Signature } from "@/lib/api";
 import { fromLocalInput, nextWorkingSlot, toLocalInput, whenLabel } from "@/lib/datetime";
 
-export interface FollowUpChoice {
-    enabled: boolean;
-    planId: string | null;
-}
+const NONE = "none";
 
-export function FollowUpToggle({
+export const planTiming = (plan: Sequence) => {
+    let day = 0;
+    const days = plan.steps.map((s) => (day += s.delayDays));
+    return `${plan.steps.length} follow-up${plan.steps.length === 1 ? "" : "s"}, on day ${days.join(", ")}`;
+};
+
+function OptionMenu({
+    icon: Icon,
+    title,
+    current,
     value,
     onChange,
-    plans,
-    defaultPlanId,
+    items,
+    footer,
 }: {
-    value: FollowUpChoice;
-    onChange: (v: FollowUpChoice) => void;
-    plans: Sequence[];
-    defaultPlanId: string | null;
+    icon: React.ElementType;
+    title: string;
+    current: string;
+    value: string;
+    onChange: (value: string) => void;
+    items: { value: string; label: string; hint?: string }[];
+    footer?: React.ReactNode;
 }) {
-    if (plans.length === 0) return null;
     return (
-        <div className="flex flex-wrap items-center gap-2 border-t px-3 py-1.5 text-sm">
-            <Switch
-                id="follow-up"
-                size="sm"
-                checked={value.enabled}
-                onCheckedChange={(enabled) => onChange({ ...value, enabled })}
-            />
-            <Label htmlFor="follow-up" className="font-normal text-muted-foreground">
-                Follow up if no reply
-            </Label>
-            {value.enabled && (
-                <Select
-                    value={value.planId ?? defaultPlanId ?? ""}
-                    onValueChange={(v) => onChange({ ...value, planId: v as string })}
-                    items={plans.map((p) => ({ value: p.id, label: p.name }))}
-                >
-                    <SelectTrigger size="sm" className="h-7 min-w-40" aria-label="Follow-up plan">
-                        <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                        {plans.map((p) => (
-                            <SelectItem key={p.id} value={p.id}>
-                                {p.name} · {p.steps.length} follow-up{p.steps.length === 1 ? "" : "s"}
-                            </SelectItem>
-                        ))}
-                    </SelectContent>
-                </Select>
-            )}
-        </div>
+        <DropdownMenu>
+            <DropdownMenuTrigger
+                render={
+                    <Button
+                        type="button"
+                        variant="ghost"
+                        size="xs"
+                        className="max-w-52 font-normal text-muted-foreground"
+                        aria-label={`${title}: ${current}`}
+                    />
+                }
+            >
+                <Icon data-icon="inline-start" />
+                <span className="truncate">{current}</span>
+                <ChevronDown aria-hidden />
+            </DropdownMenuTrigger>
+            <DropdownMenuContent side="top" align="start" className="w-72">
+                <DropdownMenuGroup>
+                    <DropdownMenuLabel>{title}</DropdownMenuLabel>
+                </DropdownMenuGroup>
+                <DropdownMenuRadioGroup value={value} onValueChange={onChange}>
+                    {items.map((i) => (
+                        <DropdownMenuRadioItem key={i.value} value={i.value}>
+                            <span className="min-w-0">
+                                <span className="block truncate">{i.label}</span>
+                                {i.hint && (
+                                    <span className="block text-xs whitespace-normal text-muted-foreground">
+                                        {i.hint}
+                                    </span>
+                                )}
+                            </span>
+                        </DropdownMenuRadioItem>
+                    ))}
+                </DropdownMenuRadioGroup>
+                {footer && (
+                    <>
+                        <DropdownMenuSeparator />
+                        {footer}
+                    </>
+                )}
+            </DropdownMenuContent>
+        </DropdownMenu>
     );
 }
 
-// "Send later" choices next to the Send button.
+export function FollowUpMenu({
+    planId,
+    onChange,
+    plans,
+}: {
+    planId: string | null;
+    onChange: (planId: string | null) => void;
+    plans: Sequence[];
+}) {
+    if (plans.length === 0) return null;
+    const plan = plans.find((p) => p.id === planId);
+    return (
+        <OptionMenu
+            icon={Repeat2}
+            title="If they don’t reply"
+            current={plan ? `Follow up: ${plan.name}` : "No follow-up"}
+            value={plan?.id ?? NONE}
+            onChange={(v) => onChange(v === NONE ? null : v)}
+            items={[
+                { value: NONE, label: "Don’t follow up" },
+                ...plans.map((p) => ({
+                    value: p.id,
+                    label: p.name,
+                    hint: `${planTiming(p)}. Stops when they reply.`,
+                })),
+            ]}
+        />
+    );
+}
+
+export function FormatMenu({ format, onChange }: { format: EmailFormat; onChange: (format: EmailFormat) => void }) {
+    return (
+        <OptionMenu
+            icon={LayoutTemplate}
+            title="Layout"
+            current={format === "branded" ? "Branded" : "Simple"}
+            value={format}
+            onChange={(v) => onChange(v as EmailFormat)}
+            items={[
+                {
+                    value: "simple",
+                    label: "Simple",
+                    hint: "Looks like an ordinary email. Best for replies and one-to-one notes.",
+                },
+                { value: "branded", label: "Branded", hint: "Logo, brand colour and company footer." },
+            ]}
+        />
+    );
+}
+
+export function SignatureMenu({
+    signatures,
+    value,
+    onChange,
+}: {
+    signatures: Signature[];
+    value: string | null;
+    onChange: (id: string | null) => void;
+}) {
+    const current = signatures.find((s) => s.id === value);
+    return (
+        <OptionMenu
+            icon={PenLine}
+            title="Signature"
+            current={current ? current.name : "No signature"}
+            value={current?.id ?? NONE}
+            onChange={(v) => onChange(v === NONE ? null : v)}
+            items={[{ value: NONE, label: "No signature" }, ...signatures.map((s) => ({ value: s.id, label: s.name }))]}
+            footer={
+                <DropdownMenuItem render={<Link href="/settings?s=signatures" />}>
+                    {signatures.length ? "Manage signatures" : "Create a signature"}
+                </DropdownMenuItem>
+            }
+        />
+    );
+}
+
 export function ScheduleMenu({ onPick, disabled }: { onPick: (sendAt: string) => void; disabled?: boolean }) {
+    const { scheduleHour } = usePreferences();
     const [custom, setCustom] = useState(false);
-    const [value, setValue] = useState(() => toLocalInput(nextWorkingSlot(9)));
-    const [{ tomorrow, monday }] = useState(() => ({ tomorrow: nextWorkingSlot(9), monday: nextWorkingSlot(9, true) }));
+    const [value, setValue] = useState("");
     const [error, setError] = useState("");
+    const [choices, setChoices] = useState<Date[]>([]);
+
+    const prepare = () => {
+        const next = nextWorkingSlot(scheduleHour);
+        const monday = nextWorkingSlot(scheduleHour, true);
+        setChoices(monday.toDateString() === next.toDateString() ? [next] : [next, monday]);
+        setValue(toLocalInput(next));
+        setError("");
+    };
 
     return (
         <>
-            <DropdownMenu>
+            <DropdownMenu onOpenChange={(open) => open && prepare()}>
                 <DropdownMenuTrigger
                     render={
                         <Button
                             type="button"
-                            variant="outline"
                             size="icon"
+                            className="w-6 rounded-l-none border-l border-l-primary-foreground/25"
                             disabled={disabled}
-                            aria-label="Schedule send"
+                            aria-label="Send later"
+                            title="Send later"
                         />
                     }
                 >
                     <ChevronDown aria-hidden />
                 </DropdownMenuTrigger>
-                <DropdownMenuContent side="top" align="start" className="min-w-52">
+                <DropdownMenuContent side="top" align="start" className="min-w-56">
                     <DropdownMenuGroup>
-                        <DropdownMenuLabel>Schedule send</DropdownMenuLabel>
-                        <DropdownMenuSeparator />
-                        <DropdownMenuItem onClick={() => onPick(tomorrow.toISOString())}>
-                            <CalendarClock aria-hidden />
-                            {whenLabel(tomorrow.toISOString())}
-                        </DropdownMenuItem>
-                        {monday.toDateString() !== tomorrow.toDateString() && (
-                            <DropdownMenuItem onClick={() => onPick(monday.toISOString())}>
+                        <DropdownMenuLabel>Send later</DropdownMenuLabel>
+                        {choices.map((at) => (
+                            <DropdownMenuItem key={at.toISOString()} onClick={() => onPick(at.toISOString())}>
                                 <CalendarClock aria-hidden />
-                                {whenLabel(monday.toISOString())}
+                                {whenLabel(at)}
                             </DropdownMenuItem>
-                        )}
+                        ))}
                         <DropdownMenuItem onClick={() => setCustom(true)}>
                             <CalendarClock aria-hidden />
                             Pick date and time…
@@ -126,8 +229,11 @@ export function ScheduleMenu({ onPick, disabled }: { onPick: (sendAt: string) =>
             <Dialog open={custom} onOpenChange={setCustom}>
                 <DialogContent className="sm:max-w-sm">
                     <DialogHeader>
-                        <DialogTitle>Schedule send</DialogTitle>
-                        <DialogDescription>The email goes out from sales@dynarock.in at this time.</DialogDescription>
+                        <DialogTitle>Send later</DialogTitle>
+                        <DialogDescription>
+                            The server sends it at this time, even if this computer is off. You can change or cancel it
+                            from Follow-ups.
+                        </DialogDescription>
                     </DialogHeader>
                     <Field>
                         <FieldLabel htmlFor="schedule-at">Date and time</FieldLabel>
@@ -141,6 +247,9 @@ export function ScheduleMenu({ onPick, disabled }: { onPick: (sendAt: string) =>
                             }}
                             aria-invalid={Boolean(error)}
                         />
+                        <FieldDescription>
+                            In this computer’s time zone ({Intl.DateTimeFormat().resolvedOptions().timeZone}).
+                        </FieldDescription>
                         {error && <FieldError>{error}</FieldError>}
                     </Field>
                     <DialogFooter>
@@ -148,8 +257,8 @@ export function ScheduleMenu({ onPick, disabled }: { onPick: (sendAt: string) =>
                         <Button
                             disabled={!value}
                             onClick={() => {
-                                if (new Date(value).getTime() < Date.now() + 60_000) {
-                                    setError("Pick a time in the future.");
+                                if (new Date(value).getTime() < Date.now() + 90_000) {
+                                    setError("Pick a time at least two minutes from now.");
                                     return;
                                 }
                                 setCustom(false);

@@ -41,6 +41,12 @@ export class MailSyncService {
         this.inboundHooks.push(hook);
     }
 
+    private readonly bounceHooks: ((threadId: Types.ObjectId, emails: string[]) => Promise<void>)[] = [];
+
+    addBounceHook(hook: (threadId: Types.ObjectId, emails: string[]) => Promise<void>) {
+        this.bounceHooks.push(hook);
+    }
+
     // Pulls everything new from Gmail since the last sync. Safe to call from several servers.
     async syncNow(options: { minIntervalMs?: number } = {}): Promise<{ added: number; skipped?: true } | undefined> {
         return this.deps.locks.withLock(SYNC_LOCK, this.deps.lockTtlMs, async () => {
@@ -129,6 +135,9 @@ export class MailSyncService {
         if (created && direction === "inbound") {
             for (const hook of this.inboundHooks) await hook(thread._id, message._id, mailbox.email);
         }
+        if (created && direction === "inbound" && parsed.failedRecipients.length > 0) {
+            for (const hook of this.bounceHooks) await hook(thread._id, parsed.failedRecipients);
+        }
         const updated = await this.deps.mail.findThread(thread._id.toHexString());
         return { thread: updated ?? thread, message, created };
     }
@@ -165,6 +174,7 @@ export class MailSyncService {
             // A new message reopens the thread; our own reply marks it read.
             ...(newMessage
                 ? {
+                      snoozedUntil: null,
                       state: last.direction === "inbound" ? "needs_reply" : "awaiting_reply",
                       unread: last.direction === "inbound",
                       ...(last.direction === "inbound" ? { latestIntent: null, aiSummary: "" } : {}),

@@ -1,4 +1,5 @@
 import { Schema, type Types } from "mongoose";
+import { EMAIL_FORMATS, type EmailFormat } from "../mail/email-layout.js";
 
 export const COMPOSE_MODES = ["new", "reply", "reply_all", "forward"] as const;
 export type ComposeMode = (typeof COMPOSE_MODES)[number];
@@ -26,6 +27,11 @@ export interface DraftDoc {
     subject: string;
     html: string;
     attachments: DraftAttachmentDoc[];
+    replyToMessageId: Types.ObjectId | null;
+    format: EmailFormat | null;
+    signatureId: string | null;
+    includeQuote: boolean;
+    forwardAttachments: number[];
     createdAt: Date;
     updatedAt: Date;
 }
@@ -41,6 +47,11 @@ export const draftSchema = new Schema<DraftDoc>(
         subject: { type: String, default: "" },
         html: { type: String, default: "" },
         attachments: { type: [draftAttachmentSchema], default: [] },
+        replyToMessageId: { type: Schema.Types.ObjectId, default: null },
+        format: { type: String, enum: [...EMAIL_FORMATS, null], default: null },
+        signatureId: { type: String, default: null },
+        includeQuote: { type: Boolean, default: true },
+        forwardAttachments: { type: [Number], default: [] },
     },
     { timestamps: true },
 );

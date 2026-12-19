@@ -1,15 +1,17 @@
 "use client";
 
 import type { Editor } from "@tiptap/react";
-import { FileText, Pencil, Plus } from "lucide-react";
+import { Copy, Eye, FileText, LibraryBig, Pencil, PenSquare, Plus } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { ConfirmDelete } from "@/components/common/confirm-delete";
+import { IconButton } from "@/components/common/icon-button";
+import { OptionSelect } from "@/components/common/option-select";
 import { EmptyState, ErrorState, PageHeader } from "@/components/common/page-header";
+import { SearchField } from "@/components/common/search-field";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
 import {
     Dialog,
     DialogClose,
@@ -19,117 +21,135 @@ import {
     DialogHeader,
     DialogTitle,
 } from "@/components/ui/dialog";
-import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
+import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
 import { useMe } from "@/hooks/use-auth";
-import { useDeleteTemplate, useSaveTemplate, useTemplates } from "@/hooks/use-templates";
-import { errorMessage, type EmailTemplate, type TemplateCategory } from "@/lib/api";
+import { useAddStarters, useDeleteTemplate, useSaveTemplate, useTemplates } from "@/hooks/use-templates";
+import { useUrlParams } from "@/hooks/use-url-params";
+import { api, errorMessage, type EmailTemplate, type SendInput, type TemplateCategory } from "@/lib/api";
 import { options, TEMPLATE_CATEGORY_LABELS } from "@/lib/labels";
+import { plainText } from "@/lib/mail-format";
+import { useCompose } from "../compose/compose-provider";
+import { EmailPreviewDialog } from "../compose/email-preview";
+import { RecipientInput } from "../compose/recipient-input";
 import { RichEditor } from "../compose/rich-editor";
+import { SafeHtml } from "../compose/safe-html";
 
-const FIELDS = [
-    { key: "contact.firstName", label: "First name" },
-    { key: "contact.name", label: "Full name" },
-    { key: "contact.designation", label: "Designation" },
-    { key: "organization.name", label: "College" },
-    { key: "organization.city", label: "City" },
-    { key: "sender.firstName", label: "Your first name" },
+const ANY = "any";
+
+const fields = (sender: string) => [
+    { key: "contact.firstName", label: "First name", sample: "Meera" },
+    { key: "contact.name", label: "Full name", sample: "Dr. Meera Rao" },
+    { key: "contact.designation", label: "Designation", sample: "Principal" },
+    { key: "organization.name", label: "College", sample: "XYZ Institute of Technology" },
+    { key: "organization.city", label: "City", sample: "Pune" },
+    { key: "sender.firstName", label: "Your first name", sample: sender.split(" ")[0] ?? sender },
 ];
 
-const plain = (html: string) =>
-    html
-        .replace(/<[^>]+>/g, " ")
-        .replace(/\s+/g, " ")
-        .trim();
+const fill = (text: string, sender: string) =>
+    fields(sender).reduce(
+        (out, f) => out.replace(new RegExp(`{{\\s*${f.key.replace(".", "\\.")}\\s*}}`, "g"), f.sample),
+        text,
+    );
 
-function TemplateDialog({ template, onClose }: { template: EmailTemplate | null; onClose: () => void }) {
+const unknownFields = (text: string) =>
+    [...text.matchAll(/{{\s*([^}]*?)\s*}}/g)]
+        .map((m) => m[1] ?? "")
+        .filter((key) => !fields("").some((f) => f.key === key));
+
+function TemplateDialog({
+    template,
+    copy,
+    onClose,
+}: {
+    template: EmailTemplate | null;
+    copy: boolean;
+    onClose: () => void;
+}) {
     const save = useSaveTemplate();
-    const [name, setName] = useState(template?.name ?? "");
+    const { data: me } = useMe();
+    const sender = me?.name ?? "Asha";
+    const [name, setName] = useState(template ? (copy ? `${template.name} (copy)` : template.name) : "");
     const [category, setCategory] = useState<TemplateCategory>(template?.category ?? "intro");
     const [subject, setSubject] = useState(template?.subject ?? "");
-    const [html, setHtml] = useState(template?.html ?? "<p>Hi {{contact.firstName}},</p><p></p>");
+    const [html, setHtml] = useState(template?.html ?? "<p>Dear {{contact.firstName}},</p><p></p>");
     const [editor, setEditor] = useState<Editor | null>(null);
+    const unknown = [...new Set(unknownFields(`${subject} ${plainText(html)}`))];
+
+    const submit = (e: React.FormEvent) => {
+        e.preventDefault();
+        save.mutate(
+            { id: copy ? undefined : template?.id, name: name.trim(), category, subject: subject.trim(), html },
+            {
+                onSuccess: () => {
+                    toast.success("Template saved");
+                    onClose();
+                },
+            },
+        );
+    };
 
     return (
         <Dialog open onOpenChange={(o) => !o && onClose()}>
-            <DialogContent className="max-h-[92svh] overflow-y-auto sm:max-w-2xl">
-                <form
-                    onSubmit={(e) => {
-                        e.preventDefault();
-                        save.mutate(
-                            { id: template?.id, name, category, subject, html },
-                            {
-                                onSuccess: () => {
-                                    toast.success("Template saved");
-                                    onClose();
-                                },
-                            },
-                        );
-                    }}
-                    noValidate
-                >
+            <DialogContent className="max-h-[94svh] overflow-y-auto sm:max-w-5xl">
+                <form onSubmit={submit} noValidate className="space-y-4">
                     <DialogHeader>
-                        <DialogTitle>{template ? "Edit template" : "New template"}</DialogTitle>
+                        <DialogTitle>{template && !copy ? "Edit template" : "New template"}</DialogTitle>
                         <DialogDescription>
-                            Fields in {"{{ }}"} are filled in from the contact when you use it in Compose.
+                            Fields are filled in from the contact when someone uses it. Signatures are added when
+                            sending.
                         </DialogDescription>
                     </DialogHeader>
-                    <div className="space-y-4 py-4">
-                        {save.isError && (
-                            <Alert variant="destructive">
-                                <AlertDescription>{errorMessage(save.error)}</AlertDescription>
-                            </Alert>
-                        )}
-                        <div className="grid gap-4 sm:grid-cols-2">
+                    <div className="grid gap-4 lg:grid-cols-[3fr_2fr]">
+                        <div className="min-w-0 space-y-3">
+                            {save.isError && (
+                                <Alert variant="destructive">
+                                    <AlertDescription>{errorMessage(save.error)}</AlertDescription>
+                                </Alert>
+                            )}
+                            <div className="grid gap-3 sm:grid-cols-[1fr_11rem]">
+                                <Field>
+                                    <FieldLabel htmlFor="t-name">Name</FieldLabel>
+                                    <Input
+                                        id="t-name"
+                                        value={name}
+                                        onChange={(e) => setName(e.target.value)}
+                                        autoFocus
+                                    />
+                                </Field>
+                                <Field>
+                                    <FieldLabel htmlFor="t-cat">Category</FieldLabel>
+                                    <OptionSelect
+                                        id="t-cat"
+                                        className="w-full"
+                                        value={category}
+                                        onChange={setCategory}
+                                        options={options(TEMPLATE_CATEGORY_LABELS)}
+                                    />
+                                </Field>
+                            </div>
                             <Field>
-                                <FieldLabel htmlFor="t-name">Name</FieldLabel>
-                                <Input id="t-name" value={name} onChange={(e) => setName(e.target.value)} autoFocus />
+                                <FieldLabel htmlFor="t-subject">Subject</FieldLabel>
+                                <Input
+                                    id="t-subject"
+                                    value={subject}
+                                    onChange={(e) => setSubject(e.target.value)}
+                                    placeholder="One platform for {{organization.name}}"
+                                />
                             </Field>
-                            <Field>
-                                <FieldLabel htmlFor="t-cat">Type</FieldLabel>
-                                <Select
-                                    value={category}
-                                    onValueChange={(v) => setCategory(v as TemplateCategory)}
-                                    items={options(TEMPLATE_CATEGORY_LABELS)}
-                                >
-                                    <SelectTrigger id="t-cat" className="w-full">
-                                        <SelectValue />
-                                    </SelectTrigger>
-                                    <SelectContent>
-                                        {options(TEMPLATE_CATEGORY_LABELS).map((o) => (
-                                            <SelectItem key={o.value} value={o.value}>
-                                                {o.label}
-                                            </SelectItem>
-                                        ))}
-                                    </SelectContent>
-                                </Select>
-                            </Field>
-                        </div>
-                        <Field>
-                            <FieldLabel htmlFor="t-subject">Subject</FieldLabel>
-                            <Input
-                                id="t-subject"
-                                value={subject}
-                                onChange={(e) => setSubject(e.target.value)}
-                                placeholder="One platform for {{organization.name}}"
-                            />
-                        </Field>
-                        <div className="space-y-2">
-                            <div className="text-sm font-medium">Email</div>
                             <div className="overflow-hidden rounded-lg border">
                                 <RichEditor
-                                    className="max-h-80"
+                                    className="max-h-[38svh]"
                                     initialHtml={html}
                                     onChange={setHtml}
                                     onEditor={setEditor}
                                 />
                             </div>
                             <div className="flex flex-wrap items-center gap-1.5">
-                                <span className="text-xs text-muted-foreground">Insert:</span>
-                                {FIELDS.map((f) => (
+                                <span className="text-xs text-muted-foreground">Insert</span>
+                                {fields(sender).map((f) => (
                                     <Button
                                         key={f.key}
                                         type="button"
@@ -141,12 +161,28 @@ function TemplateDialog({ template, onClose }: { template: EmailTemplate | null;
                                     </Button>
                                 ))}
                             </div>
-                            <FieldDescription>Your signature is added automatically when you send.</FieldDescription>
+                            {unknown.length > 0 && (
+                                <p className="text-sm text-warning">
+                                    These fields don’t exist and would stay empty: {unknown.join(", ")}
+                                </p>
+                            )}
                         </div>
+                        <section className="flex min-w-0 flex-col rounded-lg border bg-muted/30 max-lg:hidden">
+                            <h3 className="border-b px-3 py-2 text-xs font-medium text-muted-foreground">
+                                With sample details filled in
+                            </h3>
+                            <div className="border-b px-4 py-2 text-sm font-semibold">
+                                {fill(subject, sender) || "(no subject)"}
+                            </div>
+                            <SafeHtml
+                                html={fill(html, sender)}
+                                className="email-editor max-h-[45svh] overflow-y-auto px-4 py-3"
+                            />
+                        </section>
                     </div>
                     <DialogFooter>
                         <DialogClose render={<Button type="button" variant="outline" />}>Cancel</DialogClose>
-                        <Button type="submit" disabled={save.isPending || !name.trim() || !plain(html)}>
+                        <Button type="submit" disabled={save.isPending || !name.trim() || !plainText(html)}>
                             {save.isPending && <Spinner data-icon="inline-start" />}
                             Save template
                         </Button>
@@ -157,85 +193,197 @@ function TemplateDialog({ template, onClose }: { template: EmailTemplate | null;
     );
 }
 
+function UseDialog({ template, onClose }: { template: EmailTemplate; onClose: () => void }) {
+    const compose = useCompose();
+    const [to, setTo] = useState<string[]>([]);
+    const [busy, setBusy] = useState(false);
+
+    const start = async () => {
+        setBusy(true);
+        try {
+            const filled = await api.templates.render(template.id, to);
+            compose.open({ to, subject: filled.subject, bodyHtml: filled.html });
+            onClose();
+        } catch (e) {
+            toast.error(errorMessage(e));
+            setBusy(false);
+        }
+    };
+
+    return (
+        <Dialog open onOpenChange={(o) => !o && onClose()}>
+            <DialogContent className="sm:max-w-md">
+                <DialogHeader>
+                    <DialogTitle>Write with “{template.name}”</DialogTitle>
+                    <DialogDescription>
+                        Say who it’s for, so their name and college are filled in. You can edit everything before
+                        sending.
+                    </DialogDescription>
+                </DialogHeader>
+                <div className="rounded-lg border">
+                    <RecipientInput label="To" value={to} onChange={setTo} autoFocus />
+                </div>
+                <DialogFooter>
+                    <DialogClose render={<Button variant="outline" />}>Cancel</DialogClose>
+                    <Button onClick={() => void start()} disabled={busy}>
+                        {busy && <Spinner data-icon="inline-start" />}
+                        {to.length ? "Start email" : "Start without a recipient"}
+                    </Button>
+                </DialogFooter>
+            </DialogContent>
+        </Dialog>
+    );
+}
+
 export function TemplatesPage() {
     const { data: me } = useMe();
+    const { get, set } = useUrlParams();
     const templates = useTemplates();
     const remove = useDeleteTemplate();
-    const [editing, setEditing] = useState<{ template: EmailTemplate | null } | null>(null);
+    const starters = useAddStarters();
+    const [editing, setEditing] = useState<{ template: EmailTemplate | null; copy: boolean } | null>(null);
+    const [using, setUsing] = useState<EmailTemplate | null>(null);
+    const [preview, setPreview] = useState<SendInput | null>(null);
     const canEdit = (t: EmailTemplate) => me?.role === "admin" || (t.createdBy !== null && t.createdBy === me?.id);
+    const q = get("q").toLowerCase();
+    const category = get("category") in TEMPLATE_CATEGORY_LABELS ? get("category") : ANY;
+    const list = (templates.data ?? []).filter(
+        (t) =>
+            (category === ANY || t.category === category) &&
+            (!q || `${t.name} ${t.subject} ${plainText(t.html)}`.toLowerCase().includes(q)),
+    );
+
+    const addStarters = () =>
+        starters.mutate(undefined, {
+            onSuccess: (r) =>
+                toast.success(r.added ? `${r.added} templates added` : "You already have all of the starter templates"),
+            onError: (e) => toast.error(errorMessage(e)),
+        });
 
     return (
         <>
             <PageHeader
                 title="Templates"
-                description="Saved emails the whole team can reuse from Compose. Names and colleges are filled in for you."
                 actions={
-                    <Button onClick={() => setEditing({ template: null })}>
-                        <Plus data-icon="inline-start" />
-                        New template
-                    </Button>
+                    <>
+                        {me?.role === "admin" && (
+                            <Button variant="outline" onClick={addStarters} disabled={starters.isPending}>
+                                {starters.isPending ? (
+                                    <Spinner data-icon="inline-start" />
+                                ) : (
+                                    <LibraryBig data-icon="inline-start" />
+                                )}
+                                Add starter templates
+                            </Button>
+                        )}
+                        <Button onClick={() => setEditing({ template: null, copy: false })}>
+                            <Plus data-icon="inline-start" />
+                            New template
+                        </Button>
+                    </>
                 }
             />
+            <div className="mb-3 flex flex-wrap gap-2">
+                <SearchField
+                    key={get("q")}
+                    value={get("q")}
+                    onSearch={(v) => set({ q: v || null })}
+                    placeholder="Search templates"
+                    label="Search templates"
+                />
+                <OptionSelect
+                    label="Category"
+                    value={category}
+                    onChange={(v) => set({ category: v === ANY ? null : v })}
+                    options={[{ value: ANY, label: "Any category" }, ...options(TEMPLATE_CATEGORY_LABELS)]}
+                />
+            </div>
             {templates.isError ? (
                 <ErrorState message={errorMessage(templates.error)} onRetry={() => void templates.refetch()} />
             ) : templates.isPending ? (
-                <Skeleton className="h-64 rounded-xl" />
-            ) : templates.data.length === 0 ? (
-                <EmptyState icon={FileText} title="No templates yet" description="Save an email you send often." />
+                <Skeleton className="h-64 rounded-lg" />
+            ) : list.length === 0 ? (
+                <EmptyState
+                    icon={FileText}
+                    title={templates.data.length ? "No matching templates" : "No templates yet"}
+                    description={
+                        templates.data.length ? "Try another search or category." : "Save an email you send often."
+                    }
+                />
             ) : (
-                <div className="grid gap-3 md:grid-cols-2">
-                    {templates.data.map((t) => (
-                        <Card key={t.id} size="sm">
-                            <CardContent className="space-y-2">
-                                <div className="flex items-start gap-2">
-                                    <div className="min-w-0 flex-1">
-                                        <h3 className="font-medium">{t.name}</h3>
-                                        <p className="truncate text-sm text-muted-foreground">
-                                            {t.subject || "(no subject)"}
-                                        </p>
-                                    </div>
-                                    <Badge variant="outline">{TEMPLATE_CATEGORY_LABELS[t.category]}</Badge>
+                <div className="grid gap-3 md:grid-cols-2 2xl:grid-cols-3">
+                    {list.map((t) => (
+                        <article key={t.id} className="flex flex-col rounded-lg border bg-card">
+                            <div className="flex-1 space-y-1 px-4 pt-3 pb-2">
+                                <div className="flex items-center gap-2">
+                                    <h3 className="min-w-0 flex-1 truncate font-medium">{t.name}</h3>
+                                    <Badge variant="secondary">{TEMPLATE_CATEGORY_LABELS[t.category]}</Badge>
                                 </div>
-                                <p className="line-clamp-3 text-sm text-muted-foreground">{plain(t.html)}</p>
-                                <div className="flex items-center gap-1">
-                                    <span className="text-xs text-muted-foreground">
-                                        Used {t.usageCount} time{t.usageCount === 1 ? "" : "s"}
-                                    </span>
-                                    {canEdit(t) && (
-                                        <div className="ml-auto flex gap-1">
-                                            <Button
-                                                variant="ghost"
-                                                size="icon-sm"
-                                                onClick={() => setEditing({ template: t })}
-                                                aria-label={`Edit ${t.name}`}
-                                            >
-                                                <Pencil aria-hidden />
-                                            </Button>
-                                            <ConfirmDelete
-                                                name={t.name}
-                                                what="template"
-                                                onConfirm={() =>
-                                                    remove.mutate(t.id, {
-                                                        onSuccess: () => toast.success("Template deleted"),
-                                                        onError: (e) => toast.error(errorMessage(e)),
-                                                    })
-                                                }
-                                            />
-                                        </div>
-                                    )}
-                                </div>
-                            </CardContent>
-                        </Card>
+                                <p className="truncate text-sm">{t.subject || "(no subject)"}</p>
+                                <p className="line-clamp-2 text-sm text-muted-foreground">{plainText(t.html)}</p>
+                            </div>
+                            <div className="flex items-center gap-1 border-t py-1 pr-1.5 pl-2">
+                                <Button variant="ghost" size="sm" onClick={() => setUsing(t)}>
+                                    <PenSquare data-icon="inline-start" />
+                                    Use
+                                </Button>
+                                <Button
+                                    variant="ghost"
+                                    size="sm"
+                                    onClick={() =>
+                                        setPreview({
+                                            mode: "new",
+                                            to: [],
+                                            cc: [],
+                                            bcc: [],
+                                            subject: fill(t.subject, me?.name ?? ""),
+                                            html: fill(t.html, me?.name ?? ""),
+                                            attachmentFileIds: [],
+                                            signatureId: "default",
+                                        })
+                                    }
+                                >
+                                    <Eye data-icon="inline-start" />
+                                    Preview
+                                </Button>
+                                <span className="ml-auto pr-1 text-xs text-muted-foreground">
+                                    {t.usageCount ? `Used ${t.usageCount}×` : "Not used yet"}
+                                </span>
+                                {canEdit(t) && (
+                                    <IconButton label="Edit" onClick={() => setEditing({ template: t, copy: false })}>
+                                        <Pencil aria-hidden />
+                                    </IconButton>
+                                )}
+                                <IconButton label="Duplicate" onClick={() => setEditing({ template: t, copy: true })}>
+                                    <Copy aria-hidden />
+                                </IconButton>
+                                {canEdit(t) && (
+                                    <ConfirmDelete
+                                        name={t.name}
+                                        what="template"
+                                        onConfirm={() =>
+                                            remove.mutate(t.id, {
+                                                onSuccess: () => toast.success(`${t.name} deleted`),
+                                                onError: (e) => toast.error(errorMessage(e)),
+                                            })
+                                        }
+                                    />
+                                )}
+                            </div>
+                        </article>
                     ))}
                 </div>
             )}
             {editing && (
                 <TemplateDialog
-                    key={editing.template?.id ?? "new"}
+                    key={`${editing.template?.id ?? "new"}-${editing.copy}`}
                     template={editing.template}
+                    copy={editing.copy}
                     onClose={() => setEditing(null)}
                 />
             )}
+            {using && <UseDialog template={using} onClose={() => setUsing(null)} />}
+            <EmailPreviewDialog input={preview} onClose={() => setPreview(null)} />
         </>
     );
 }

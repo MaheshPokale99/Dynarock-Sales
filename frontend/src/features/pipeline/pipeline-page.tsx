@@ -1,43 +1,61 @@
 "use client";
 
-import { Building2, EllipsisVertical, Search } from "lucide-react";
+import { Building2, EllipsisVertical, PenSquare } from "lucide-react";
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useRef, useState } from "react";
 import { toast } from "sonner";
 import { ErrorState, PageHeader } from "@/components/common/page-header";
+import { SearchField } from "@/components/common/search-field";
 import { StageDot } from "@/components/common/stage-badge";
+import { UserAvatar } from "@/components/common/user-avatar";
 import { Button } from "@/components/ui/button";
 import {
     DropdownMenu,
     DropdownMenuContent,
     DropdownMenuGroup,
+    DropdownMenuItem,
     DropdownMenuLabel,
     DropdownMenuRadioGroup,
     DropdownMenuRadioItem,
+    DropdownMenuSeparator,
     DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
 import { Skeleton } from "@/components/ui/skeleton";
-import { usePipeline, useUpdateContact } from "@/hooks/use-contacts";
+import { useMoveStage, usePipeline } from "@/hooks/use-contacts";
 import { useTeam } from "@/hooks/use-team";
+import { useUrlParams } from "@/hooks/use-url-params";
+import { useWorkspace } from "@/hooks/use-workspace";
 import { errorMessage, type Contact, type ContactStage } from "@/lib/api";
-import { STAGE_LABELS } from "@/lib/labels";
-import { listTime } from "@/lib/mail-format";
+import { STAGE_LABELS, STAGES } from "@/lib/labels";
+import { timeAgo } from "@/lib/time";
 import { cn } from "@/lib/utils";
+import { useCompose } from "../compose/compose-provider";
 import { LostReasonDialog, OwnerSelect } from "../contacts/pickers";
 
-function Card({
+const lastTouch = (c: Contact) => {
+    const replied = c.lastRepliedAt ?? "";
+    const emailed = c.lastContactedAt ?? "";
+    if (!replied && !emailed) return "Not emailed yet";
+    return replied > emailed ? `Replied ${timeAgo(replied)}` : `Emailed ${timeAgo(emailed)}`;
+};
+
+function ContactCard({
     contact,
     owner,
     onDragStart,
+    onDragEnd,
     onMove,
+    dragging,
 }: {
     contact: Contact;
     owner?: string;
     onDragStart: () => void;
+    onDragEnd: () => void;
     onMove: (stage: ContactStage) => void;
+    dragging: boolean;
 }) {
-    const last = [contact.lastContactedAt, contact.lastRepliedAt].filter(Boolean).sort().at(-1);
+    const compose = useCompose();
+    const name = contact.name || contact.email;
     return (
         <li
             draggable
@@ -46,7 +64,12 @@ function Card({
                 e.dataTransfer.effectAllowed = "move";
                 onDragStart();
             }}
-            className="cursor-grab rounded-lg border bg-card p-3 shadow-xs active:cursor-grabbing"
+            onDragEnd={onDragEnd}
+            className={cn(
+                "cursor-grab rounded-md border bg-card p-2.5 shadow-xs hover:border-info/50 active:cursor-grabbing",
+                contact.stale && "border-l-[3px] border-l-warning",
+                dragging && "opacity-40",
+            )}
         >
             <div className="flex items-start gap-1">
                 <Link
@@ -54,7 +77,7 @@ function Card({
                     className="min-w-0 flex-1 truncate text-sm font-medium hover:underline"
                     draggable={false}
                 >
-                    {contact.name || contact.email}
+                    {name}
                 </Link>
                 <DropdownMenu>
                     <DropdownMenuTrigger
@@ -63,20 +86,28 @@ function Card({
                                 variant="ghost"
                                 size="icon-xs"
                                 className="-mt-0.5 -mr-1 shrink-0"
-                                aria-label={`Move ${contact.name || contact.email} to another stage`}
+                                aria-label={`Actions for ${name}`}
                             />
                         }
                     >
                         <EllipsisVertical aria-hidden />
                     </DropdownMenuTrigger>
                     <DropdownMenuContent align="end" className="min-w-44">
+                        <DropdownMenuItem
+                            disabled={contact.status !== "active"}
+                            onClick={() => compose.open({ to: [contact.email] })}
+                        >
+                            <PenSquare aria-hidden />
+                            Write an email
+                        </DropdownMenuItem>
+                        <DropdownMenuSeparator />
                         <DropdownMenuGroup>
                             <DropdownMenuLabel>Move to</DropdownMenuLabel>
                             <DropdownMenuRadioGroup
                                 value={contact.stage}
-                                onValueChange={(v) => v !== contact.stage && onMove(v as ContactStage)}
+                                onValueChange={(v) => onMove(v as ContactStage)}
                             >
-                                {(Object.keys(STAGE_LABELS) as ContactStage[]).map((stage) => (
+                                {STAGES.map((stage) => (
                                     <DropdownMenuRadioItem key={stage} value={stage}>
                                         {STAGE_LABELS[stage]}
                                     </DropdownMenuRadioItem>
@@ -87,41 +118,59 @@ function Card({
                 </DropdownMenu>
             </div>
             {contact.organization && (
-                <div className="mt-0.5 flex items-center gap-1 truncate text-xs text-muted-foreground">
+                <div className="flex items-center gap-1 text-xs text-muted-foreground">
                     <Building2 className="size-3 shrink-0" aria-hidden />
-                    {contact.organization.name}
+                    <span className="truncate">{contact.organization.name}</span>
                 </div>
             )}
-            <div className="mt-2 flex items-center justify-between gap-2 text-[11px] text-muted-foreground">
-                <span className="truncate">{owner ?? "Unassigned"}</span>
-                {last && <span>{listTime(last)}</span>}
+            <div className="mt-1.5 flex items-center justify-between gap-2 text-xs text-muted-foreground">
+                <span className={cn("truncate", contact.stale && "font-medium text-warning")}>
+                    {contact.stale ? `Quiet. ${lastTouch(contact)}` : lastTouch(contact)}
+                </span>
+                {owner && (
+                    <span title={`Owner: ${owner}`}>
+                        <UserAvatar name={owner} className="size-5 text-[0.6rem]" />
+                        <span className="sr-only">Owner: {owner}</span>
+                    </span>
+                )}
             </div>
+            {contact.stage === "lost" && contact.lostReason && (
+                <p className="mt-1 line-clamp-2 text-xs text-muted-foreground">{contact.lostReason}</p>
+            )}
         </li>
     );
 }
 
 export function PipelinePage() {
-    const [search, setSearch] = useState("");
-    const [q, setQ] = useState("");
-    const [ownerId, setOwnerId] = useState<string | null>(null);
+    const { get, set } = useUrlParams();
     const [dragging, setDragging] = useState<Contact | null>(null);
     const [over, setOver] = useState<ContactStage | null>(null);
     const [pendingLost, setPendingLost] = useState<Contact | null>(null);
+    const scroller = useRef<HTMLDivElement>(null);
+    const q = get("q");
+    const ownerId = get("owner") || null;
     const pipeline = usePipeline({ q: q || undefined, ownerId: ownerId ?? undefined });
-    const update = useUpdateContact();
+    const moveStage = useMoveStage();
     const { data: team } = useTeam();
+    const { data: workspace } = useWorkspace();
     const teamNames = new Map((team ?? []).map((m) => [m.id, m.name]));
 
-    useEffect(() => {
-        const t = setTimeout(() => setQ(search.trim()), 300);
-        return () => clearTimeout(t);
-    }, [search]);
-
     const move = (contact: Contact, stage: ContactStage, lostReason?: string) =>
-        update.mutate(
+        moveStage.mutate(
             { id: contact.id, stage, lostReason },
             {
-                onSuccess: () => toast.success(`${contact.name || contact.email} → ${STAGE_LABELS[stage]}`),
+                onSuccess: () =>
+                    toast.success(`${contact.name || contact.email} moved to ${STAGE_LABELS[stage]}`, {
+                        action: {
+                            label: "Undo",
+                            onClick: () =>
+                                moveStage.mutate({
+                                    id: contact.id,
+                                    stage: contact.stage,
+                                    lostReason: contact.lostReason || undefined,
+                                }),
+                        },
+                    }),
                 onError: (e) => toast.error(errorMessage(e)),
             },
         );
@@ -132,89 +181,102 @@ export function PipelinePage() {
         else move(contact, stage);
     };
 
-    const drop = (stage: ContactStage) => {
-        setOver(null);
-        const contact = dragging;
-        setDragging(null);
-        if (contact) moveTo(contact, stage);
+    const nudge = (e: React.DragEvent) => {
+        const el = scroller.current;
+        if (!el || !dragging) return;
+        const box = el.getBoundingClientRect();
+        if (e.clientX > box.right - 60) el.scrollLeft += 14;
+        else if (e.clientX < box.left + 60) el.scrollLeft -= 14;
     };
 
     return (
-        <>
+        <div className="flex h-[calc(var(--shell-height)-2.5rem)] min-h-96 flex-col">
             <PageHeader
                 title="Pipeline"
-                description="Every contact by stage. Drag a card, or use its menu, to move it. Contacted and Replied update automatically from email."
+                description={`Contacted and Replied update by themselves. A coloured edge means nothing has happened for ${workspace?.sales.staleDays ?? 14} days.`}
                 actions={
-                    <div className="flex flex-wrap gap-2">
-                        <InputGroup className="w-full sm:w-56">
-                            <InputGroupAddon>
-                                <Search aria-hidden />
-                            </InputGroupAddon>
-                            <InputGroupInput
-                                value={search}
-                                onChange={(e) => setSearch(e.target.value)}
-                                placeholder="Filter"
-                                aria-label="Filter pipeline"
-                            />
-                        </InputGroup>
-                        <OwnerSelect value={ownerId} onChange={setOwnerId} allowAll />
-                    </div>
+                    <>
+                        <SearchField
+                            key={q}
+                            value={q}
+                            onSearch={(v) => set({ q: v || null })}
+                            placeholder="Name or email"
+                            label="Filter pipeline"
+                            className="sm:w-52"
+                        />
+                        <OwnerSelect value={ownerId} onChange={(owner) => set({ owner })} allowAll />
+                    </>
                 }
             />
 
             {pipeline.isError ? (
                 <ErrorState message={errorMessage(pipeline.error)} onRetry={() => void pipeline.refetch()} />
             ) : (
-                <div className="-mx-4 overflow-x-auto px-4 pb-4 md:-mx-6 md:px-6 lg:-mx-8 lg:px-8">
-                    <div className="flex min-w-max gap-3">
+                <div
+                    ref={scroller}
+                    onDragOver={nudge}
+                    className="relative -mx-1 min-h-0 flex-1 overflow-x-auto overflow-y-hidden px-1 pb-2"
+                    role="group"
+                    aria-label="Stages"
+                    tabIndex={0}
+                >
+                    <div className="flex h-full min-w-max gap-2.5">
+                        {pipeline.isPending &&
+                            Array.from({ length: 6 }, (_, i) => (
+                                <Skeleton key={i} className="h-full w-60 shrink-0 rounded-lg" />
+                            ))}
                         {(pipeline.data?.stages ?? []).map(({ stage, total, contacts }) => (
                             <section
                                 key={stage}
                                 aria-label={STAGE_LABELS[stage]}
                                 onDragOver={(e) => {
                                     e.preventDefault();
-                                    setOver(stage);
+                                    if (over !== stage) setOver(stage);
                                 }}
-                                onDragLeave={() => setOver((s) => (s === stage ? null : s))}
                                 onDrop={(e) => {
                                     e.preventDefault();
-                                    drop(stage);
+                                    setOver(null);
+                                    if (dragging) moveTo(dragging, stage);
+                                    setDragging(null);
                                 }}
                                 className={cn(
-                                    "flex max-h-[calc(100svh-13rem)] min-h-48 w-[min(16rem,78vw)] shrink-0 flex-col rounded-xl border bg-muted/40 transition-colors",
-                                    over === stage && dragging && dragging.stage !== stage && "border-primary bg-muted",
+                                    "flex h-full w-60 shrink-0 flex-col rounded-lg border bg-muted/50",
+                                    dragging && over === stage && dragging.stage !== stage && "border-info bg-selected",
                                 )}
                             >
-                                <header className="flex items-center gap-2 px-3 py-2.5">
+                                <header className="flex items-center gap-2 px-3 py-2">
                                     <StageDot stage={stage} />
                                     <h2 className="text-sm font-medium">{STAGE_LABELS[stage]}</h2>
                                     <span className="ml-auto text-xs text-muted-foreground tabular-nums">{total}</span>
                                 </header>
-                                <ul className="flex min-h-24 flex-1 flex-col gap-2 overflow-y-auto px-2 pb-2">
+                                <ul className="flex min-h-0 flex-1 flex-col gap-1.5 overflow-y-auto px-2 pb-2">
                                     {contacts.map((c) => (
-                                        <Card
+                                        <ContactCard
                                             key={c.id}
                                             contact={c}
                                             owner={c.ownerId ? teamNames.get(c.ownerId) : undefined}
+                                            dragging={dragging?.id === c.id}
                                             onDragStart={() => setDragging(c)}
-                                            onMove={(stage) => moveTo(c, stage)}
+                                            onDragEnd={() => {
+                                                setDragging(null);
+                                                setOver(null);
+                                            }}
+                                            onMove={(next) => moveTo(c, next)}
                                         />
                                     ))}
                                     {total > contacts.length && (
-                                        <li className="px-1 text-center text-xs text-muted-foreground">
-                                            +{total - contacts.length} more ·{" "}
-                                            <Link href="/contacts" className="hover:underline">
-                                                see all
+                                        <li className="py-1 text-center text-xs">
+                                            <Link
+                                                href={`/contacts?stage=${stage}${ownerId ? `&owner=${ownerId}` : ""}`}
+                                                className="text-info hover:underline"
+                                            >
+                                                See all {total}
                                             </Link>
                                         </li>
                                     )}
                                 </ul>
                             </section>
                         ))}
-                        {pipeline.isPending &&
-                            Array.from({ length: 6 }, (_, i) => (
-                                <Skeleton key={i} className="h-96 w-[min(16rem,78vw)] shrink-0 rounded-xl" />
-                            ))}
                     </div>
                 </div>
             )}
@@ -227,6 +289,6 @@ export function PipelinePage() {
                     setPendingLost(null);
                 }}
             />
-        </>
+        </div>
     );
 }

@@ -1,12 +1,14 @@
-import type { Types } from "mongoose";
+import { Types } from "mongoose";
 import { MS_PER_DAY } from "../../common/constants.js";
 import type { Models } from "../../database/models.js";
 import type { SuggestionDoc } from "../ai/ai.model.js";
 import type { ScheduledEmailDoc } from "../automation/automation.model.js";
 import { startOfLocalDay } from "../automation/send-window.js";
 import { CONTACT_STAGES } from "../contacts/contact.model.js";
+import { unnamedEmails, withNames } from "../mail/mail.dto.js";
 import type { MessageDoc, ThreadDoc } from "../mail/mail.model.js";
 import type { UserDoc } from "../users/user.model.js";
+import type { User } from "../users/users.types.js";
 
 const TZ = "Asia/Kolkata";
 const MS_PER_HOUR = 3_600_000;
@@ -25,6 +27,17 @@ const round1 = (n: number | null) => (n === null ? null : Math.round(n * 10) / 1
 const rate = (part: number, whole: number) => (whole ? Math.round((part / whole) * 1000) / 10 : null);
 const inRange = (d: Date, r: Range) => d >= r.from && d < r.to;
 
+const groupByThread = (messages: Light[]) => {
+    const groups = new Map<string, Light[]>();
+    for (const m of messages) {
+        const key = m.threadId.toHexString();
+        const list = groups.get(key);
+        if (list) list.push(m);
+        else groups.set(key, [m]);
+    }
+    return groups;
+};
+
 // Conversation-level facts for threads that we started in a range.
 interface ThreadFacts {
     started: number;
@@ -37,7 +50,54 @@ export class AnalyticsService {
     constructor(
         private readonly models: Models,
         private readonly now: () => Date = () => new Date(),
+        private readonly namesByEmail: (emails: string[]) => Promise<Map<string, string>> = () =>
+            Promise.resolve(new Map()),
     ) {}
+
+    async today(user: User) {
+        const now = this.now();
+        const endOfDay = new Date(startOfLocalDay(now, TZ).getTime() + MS_PER_DAY);
+        const waiting = {
+            state: "needs_reply" as const,
+            $or: [{ snoozedUntil: null }, { snoozedUntil: { $lte: now } }],
+        };
+        const mine = { userId: new Types.ObjectId(user.id), doneAt: null };
+        const scheduled = { status: "scheduled", outbox: { $ne: true } } as const;
+        const [needsReply, waitingList, unread, approvals, dueToday, held, failed, overdue, remindersToday] =
+            await Promise.all([
+                this.models.Thread.countDocuments(waiting),
+                this.models.Thread.find(waiting)
+                    .sort({ lastMessageAt: 1 })
+                    .limit(6)
+                    .select("subject participants lastMessageAt latestIntent")
+                    .lean<Pick<ThreadDoc, "_id" | "subject" | "participants" | "lastMessageAt" | "latestIntent">[]>(),
+                this.models.Thread.countDocuments({ unread: true }),
+                this.models.Suggestion.countDocuments({ status: "pending" }),
+                this.models.ScheduledEmail.countDocuments({ ...scheduled, sendAt: { $lt: endOfDay } }),
+                this.models.ScheduledEmail.countDocuments({ ...scheduled, heldReason: { $nin: ["", null] } }),
+                this.models.ScheduledEmail.countDocuments({
+                    status: "failed",
+                    updatedAt: { $gte: new Date(now.getTime() - 7 * MS_PER_DAY) },
+                }),
+                this.models.Reminder.countDocuments({ ...mine, dueAt: { $lt: now } }),
+                this.models.Reminder.countDocuments({ ...mine, dueAt: { $gte: now, $lt: endOfDay } }),
+            ]);
+        const names = await this.namesByEmail(unnamedEmails(waitingList.flatMap((t) => t.participants)));
+        return {
+            needsReply,
+            waiting: waitingList.map((t) => ({
+                id: t._id.toHexString(),
+                subject: t.subject,
+                participants: withNames(t.participants.slice(0, 2), names),
+                lastMessageAt: t.lastMessageAt,
+                intent: t.latestIntent,
+            })),
+            unread,
+            approvals,
+            followUps: { dueToday, held, failed },
+            reminders: { overdue, today: remindersToday },
+        };
+    }
 
     async dashboard(days: number) {
         const to = this.now();
@@ -117,9 +177,7 @@ export class AnalyticsService {
             .select("threadId direction sentAt isAutoReply")
             .sort({ sentAt: 1 })
             .lean<Light[]>();
-        const byThread = new Map<string, Light[]>();
-        for (const m of msgs)
-            byThread.set(m.threadId.toHexString(), [...(byThread.get(m.threadId.toHexString()) ?? []), m]);
+        const byThread = groupByThread(msgs);
 
         for (const t of threads) {
             const list = byThread.get(t._id.toHexString()) ?? [];
@@ -161,8 +219,9 @@ export class AnalyticsService {
             .sort({ sentAt: 1 })
             .lean<Light[]>();
         const hours: number[] = [];
+        const answers = groupByThread(outbound);
         for (const m of inbound) {
-            const answer = outbound.find((o) => o.threadId.equals(m.threadId) && o.sentAt > m.sentAt);
+            const answer = answers.get(m.threadId.toHexString())?.find((o) => o.sentAt > m.sentAt);
             if (answer) hours.push((answer.sentAt.getTime() - m.sentAt.getTime()) / MS_PER_HOUR);
         }
         return avg(hours);
@@ -219,11 +278,12 @@ export class AnalyticsService {
             .sort({ sentAt: 1 })
             .lean<Light[]>();
 
+        const byThread = groupByThread(thread);
         const steps = new Map<number, { sent: number; replied: number }>();
         for (const s of sent) {
             const at = s.sentMessageId ? sentAt.get(s.sentMessageId.toHexString()) : undefined;
             if (!at || !s.threadId) continue;
-            const after = thread.filter((m) => m.threadId.equals(s.threadId) && m.sentAt > at);
+            const after = (byThread.get(s.threadId.toHexString()) ?? []).filter((m) => m.sentAt > at);
             const nextOut = after.find((m) => m.direction === "outbound")?.sentAt.getTime() ?? Infinity;
             const limit = Math.min(nextOut, at.getTime() + STEP_REPLY_WINDOW_MS);
             const replied = after.some(

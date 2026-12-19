@@ -1,17 +1,40 @@
 import { Types, type QueryFilter } from "mongoose";
 import type { Models } from "../../database/models.js";
 import type { ParsedMessage } from "../../integrations/gmail/mime.js";
+import type { Intent } from "../ai/ai.model.js";
 import type { MessageDoc, MessageOrigin, ThreadDoc, ThreadState } from "./mail.model.js";
 
-export type ThreadFolder = "all" | "needs_reply" | "awaiting_reply" | "sent" | "unread" | "closed";
+export const THREAD_FOLDERS = [
+    "all",
+    "needs_reply",
+    "awaiting_reply",
+    "sent",
+    "unread",
+    "starred",
+    "snoozed",
+    "closed",
+] as const;
+export type ThreadFolder = (typeof THREAD_FOLDERS)[number];
 
 export interface ThreadQuery {
     folder: ThreadFolder;
     q?: string;
     sentBy?: string;
     before?: Date;
+    beforeId?: string;
+    sort?: "newest" | "oldest";
+    from?: string;
+    after?: Date;
+    until?: Date;
+    attachments?: boolean;
+    intent?: Intent;
+    unread?: boolean;
+    userId: string;
     limit: number;
 }
+
+const TEXT_MATCH_LIMIT = 500;
+const PINNED_LIMIT = 20;
 
 const escapeRegex = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
@@ -48,7 +71,7 @@ export class MailRepository {
         origin: MessageOrigin,
         sentByUserId: string | null,
     ): Promise<{ message: MessageDoc; created: boolean }> {
-        const { gmailThreadId: _t, ...fields } = parsed;
+        const { gmailThreadId: _t, failedRecipients: _f, ...fields } = parsed;
         const appFields = sentByUserId ? { sentByUserId: new Types.ObjectId(sentByUserId), origin } : {};
         const result = (await this.models.Message.findOneAndUpdate(
             { gmailMessageId: parsed.gmailMessageId },
@@ -87,28 +110,104 @@ export class MailRepository {
         return this.models.Thread.findByIdAndUpdate(id, { $set: patch }, { returnDocument: "after" }).lean<ThreadDoc>();
     }
 
-    async listThreads(query: ThreadQuery): Promise<ThreadDoc[]> {
-        const filter: QueryFilter<ThreadDoc> = {};
-        const sortField = query.folder === "sent" ? "lastOutboundAt" : "lastMessageAt";
-
+    private async threadFilter(query: ThreadQuery): Promise<QueryFilter<ThreadDoc>> {
+        const and: QueryFilter<ThreadDoc>[] = [];
+        const now = new Date();
         if (query.folder === "needs_reply" || query.folder === "awaiting_reply" || query.folder === "closed") {
-            filter.state = query.folder satisfies ThreadState;
+            and.push({ state: query.folder satisfies ThreadState });
         } else if (query.folder === "unread") {
-            filter.unread = true;
+            and.push({ unread: true });
         } else if (query.folder === "sent") {
-            filter.lastOutboundAt = { $ne: null };
+            and.push({ lastOutboundAt: { $ne: null } });
+        } else if (query.folder === "starred") {
+            and.push({ starredBy: new Types.ObjectId(query.userId) });
         }
-        if (query.sentBy && Types.ObjectId.isValid(query.sentBy)) filter.senderIds = new Types.ObjectId(query.sentBy);
+        if (query.folder === "snoozed") {
+            and.push({ snoozedUntil: { $gt: now } });
+        } else if (["all", "needs_reply", "unread"].includes(query.folder) && !query.q) {
+            and.push({ $or: [{ snoozedUntil: null }, { snoozedUntil: { $lte: now } }] });
+        }
+        if (query.sentBy && Types.ObjectId.isValid(query.sentBy)) {
+            and.push({ senderIds: new Types.ObjectId(query.sentBy) });
+        }
+        if (query.unread !== undefined) and.push({ unread: query.unread });
+        if (query.attachments !== undefined) and.push({ hasAttachments: query.attachments });
+        if (query.intent) and.push({ latestIntent: query.intent });
+        if (query.after) and.push({ lastMessageAt: { $gte: query.after } });
+        if (query.until) and.push({ lastMessageAt: { $lte: query.until } });
+        if (query.from) {
+            const rx = new RegExp(escapeRegex(query.from), "i");
+            and.push({ $or: [{ "participants.email": rx }, { "participants.name": rx }] });
+        }
         if (query.q) {
             const rx = new RegExp(escapeRegex(query.q), "i");
-            filter.$or = [{ subject: rx }, { snippet: rx }, { "participants.email": rx }, { "participants.name": rx }];
+            const inBody = await this.threadIdsWithText(query.q);
+            and.push({
+                $or: [
+                    { subject: rx },
+                    { snippet: rx },
+                    { "participants.email": rx },
+                    { "participants.name": rx },
+                    ...(inBody.length ? [{ _id: { $in: inBody } }] : []),
+                ],
+            });
         }
-        if (query.before) filter[sortField] = { ...(filter[sortField] as object), $lt: query.before };
+        return and.length ? { $and: and } : {};
+    }
 
-        return this.models.Thread.find(filter)
-            .sort({ [sortField]: -1, _id: -1 })
-            .limit(query.limit)
-            .lean<ThreadDoc[]>();
+    private async threadIdsWithText(q: string): Promise<Types.ObjectId[]> {
+        const words = q
+            .replace(/["\\-]/g, " ")
+            .split(/\s+/)
+            .filter((w) => w.length > 1);
+        if (words.length === 0) return [];
+        const hits = await this.models.Message.find({ $text: { $search: words.map((w) => `"${w}"`).join(" ") } })
+            .select("threadId")
+            .limit(TEXT_MATCH_LIMIT)
+            .lean<{ threadId: Types.ObjectId }[]>()
+            .catch(() => []);
+        return [...new Map(hits.map((h) => [h.threadId.toHexString(), h.threadId])).values()];
+    }
+
+    async listThreads(query: ThreadQuery): Promise<ThreadDoc[]> {
+        const sortField = query.folder === "sent" ? "lastOutboundAt" : "lastMessageAt";
+        const oldest = query.sort === "oldest";
+        const op = oldest ? "$gt" : "$lt";
+        const base = await this.threadFilter(query);
+        const pinsFirst = !oldest && query.folder !== "sent" && query.folder !== "snoozed";
+        const and: QueryFilter<ThreadDoc>[] = [base];
+        if (pinsFirst) and.push({ pinned: { $ne: true } });
+        if (query.before) {
+            const older = { [sortField]: { [op]: query.before } } as QueryFilter<ThreadDoc>;
+            const sameTime = {
+                [sortField]: query.before,
+                _id: { [op]: new Types.ObjectId(query.beforeId) },
+            } as QueryFilter<ThreadDoc>;
+            and.push(query.beforeId ? { $or: [older, sameTime] } : older);
+        }
+        const direction = oldest ? 1 : -1;
+        const [pinned, page] = await Promise.all([
+            pinsFirst && !query.before
+                ? this.models.Thread.find({ $and: [base, { pinned: true }] })
+                      .sort({ lastMessageAt: -1 })
+                      .limit(PINNED_LIMIT)
+                      .lean<ThreadDoc[]>()
+                : [],
+            this.models.Thread.find({ $and: and })
+                .sort({ [sortField]: direction, _id: direction })
+                .limit(query.limit)
+                .lean<ThreadDoc[]>(),
+        ]);
+        return [...pinned, ...page];
+    }
+
+    async setStar(id: Types.ObjectId, userId: string, starred: boolean) {
+        const user = new Types.ObjectId(userId);
+        await this.models.Thread.updateOne(
+            { _id: id },
+            starred ? { $addToSet: { starredBy: user } } : { $pull: { starredBy: user } },
+            { timestamps: false },
+        );
     }
 
     threadsFor(filter: { contactIds?: Types.ObjectId[]; organizationId?: Types.ObjectId }, limit: number) {
@@ -148,13 +247,16 @@ export class MailRepository {
         });
     }
 
-    async counts(): Promise<{ needs_reply: number; unread: number; version: string | null }> {
-        const [needsReply, unread, latest] = await Promise.all([
-            this.models.Thread.countDocuments({ state: "needs_reply" }),
-            this.models.Thread.countDocuments({ unread: true }),
+    async counts(): Promise<{ needs_reply: number; unread: number; snoozed: number; version: string | null }> {
+        const now = new Date();
+        const awake: QueryFilter<ThreadDoc> = { $or: [{ snoozedUntil: null }, { snoozedUntil: { $lte: now } }] };
+        const [needsReply, unread, snoozed, latest] = await Promise.all([
+            this.models.Thread.countDocuments({ state: "needs_reply", ...awake }),
+            this.models.Thread.countDocuments({ unread: true, ...awake }),
+            this.models.Thread.countDocuments({ snoozedUntil: { $gt: now } }),
             this.models.Thread.findOne().sort({ updatedAt: -1 }).select("updatedAt").lean<{ updatedAt: Date }>(),
         ]);
-        return { needs_reply: needsReply, unread, version: latest?.updatedAt.toISOString() ?? null };
+        return { needs_reply: needsReply, unread, snoozed, version: latest?.updatedAt.toISOString() ?? null };
     }
 
     async recipientSuggestions(q: string, limit: number): Promise<{ email: string; name: string }[]> {
@@ -164,7 +266,14 @@ export class MailRepository {
             { $sort: { lastMessageAt: -1 } },
             { $unwind: "$participants" },
             { $match: { $or: [{ "participants.email": rx }, { "participants.name": rx }] } },
-            { $group: { _id: "$participants.email", name: { $first: "$participants.name" } } },
+            {
+                $group: {
+                    _id: "$participants.email",
+                    name: { $first: "$participants.name" },
+                    last: { $max: "$lastMessageAt" },
+                },
+            },
+            { $sort: { last: -1 } },
             { $limit: limit },
             { $project: { _id: 0, email: "$_id", name: 1 } },
         ]);

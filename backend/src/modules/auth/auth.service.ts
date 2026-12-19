@@ -11,7 +11,8 @@ import { addDays } from "../../common/utils/time.js";
 import { hashToken, newSecretToken } from "../../common/utils/tokens.js";
 import type { AppConfig } from "../../config/env.js";
 import type { ActivitiesRepository } from "../activities/activities.repository.js";
-import { withoutSecret, type UsersRepository } from "../users/users.repository.js";
+import { withoutSecret, type UserPatch, type UsersRepository } from "../users/users.repository.js";
+import type { Preferences } from "../users/preferences.js";
 import type { User } from "../users/users.types.js";
 import type { InvitesRepository } from "./invites.repository.js";
 import { burnPasswordCheck, hashPassword, verifyPassword } from "./password.js";
@@ -34,6 +35,11 @@ export interface Authenticated {
     // Set when the cookie must be re-issued
     renewedUntil: Date | null;
 }
+
+type ProfilePatch = Pick<
+    UserPatch,
+    "name" | "signatureHtml" | "signatures" | "defaultSignatureId" | "designation" | "phone" | "avatar"
+>;
 
 interface Deps {
     users: UsersRepository;
@@ -155,10 +161,55 @@ export class AuthService {
         });
     }
 
-    async updateProfile(userId: string, patch: { name?: string; signatureHtml?: string }): Promise<User> {
-        const user = await this.deps.users.update(userId, patch);
+    async updateProfile(userId: string, patch: ProfilePatch): Promise<User> {
+        const current = await this.deps.users.findById(userId);
+        if (!current) throw new NotFoundError("User not found");
+        const next: ProfilePatch = { ...patch };
+        if (patch.signatures || patch.defaultSignatureId !== undefined) {
+            const signatures = patch.signatures ?? current.signatures;
+            const wanted =
+                patch.defaultSignatureId !== undefined ? patch.defaultSignatureId : current.defaultSignatureId;
+            const chosen = signatures.find((s) => s.id === wanted) ?? null;
+            next.signatures = signatures;
+            next.defaultSignatureId = chosen?.id ?? null;
+            next.signatureHtml = chosen?.html ?? "";
+        } else if (patch.signatureHtml !== undefined && current.signatures.length > 0) {
+            next.signatures = current.signatures.map((s) =>
+                s.id === current.defaultSignatureId ? { ...s, html: patch.signatureHtml! } : s,
+            );
+        }
+        const user = await this.deps.users.update(userId, next);
         if (!user) throw new NotFoundError("User not found");
         return user;
+    }
+
+    async updatePreferences(userId: string, patch: Partial<Preferences>): Promise<User> {
+        const current = await this.deps.users.findById(userId);
+        if (!current) throw new NotFoundError("User not found");
+        const user = await this.deps.users.update(userId, { preferences: { ...current.preferences, ...patch } });
+        if (!user) throw new NotFoundError("User not found");
+        return user;
+    }
+
+    async sessions(userId: string, currentHash: string) {
+        const docs = await this.deps.sessions.listFor(userId, this.now());
+        return docs.map((s) => ({
+            id: s._id.toHexString(),
+            userAgent: s.userAgent,
+            ip: s.ip,
+            createdAt: s.createdAt,
+            lastActiveAt: s.updatedAt,
+            current: s.tokenHash === currentHash,
+        }));
+    }
+
+    async revokeSession(userId: string, id: string): Promise<void> {
+        if (!(await this.deps.sessions.deleteOwn(id, userId)))
+            throw new NotFoundError("That session has already ended");
+    }
+
+    async revokeOtherSessions(userId: string, currentHash: string): Promise<void> {
+        await this.deps.sessions.deleteForUser(userId, currentHash);
     }
 
     private async issueSession(user: User, meta: ClientMeta): Promise<IssuedSession> {

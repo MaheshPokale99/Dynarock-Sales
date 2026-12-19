@@ -2,6 +2,24 @@ import { API_BASE, ApiError, patch, post, request, toApiError } from "./client";
 import type {
     Draft,
     Health,
+    AuditEntry,
+    BulkContactChange,
+    ContactFilters,
+    DuplicateGroups,
+    EmailPreviewResult,
+    ImportResult,
+    ImportRow,
+    Preferences,
+    ProfileInput,
+    Reminder,
+    SearchResults,
+    Session,
+    ThreadFilters,
+    ThreadPatch,
+    Today,
+    Workspace,
+    WorkspacePatch,
+    EmailFormat,
     Invitation,
     InviteDetails,
     MailboxStatus,
@@ -10,7 +28,6 @@ import type {
     TeamMember,
     ThreadCounts,
     ThreadDetail,
-    ThreadFolder,
     ThreadPage,
     Thread,
     User,
@@ -20,8 +37,6 @@ import type {
     ContactDetail,
     ContactInput,
     ContactPage,
-    ContactStage,
-    ContactStatus,
     Organization,
     OrganizationDetail,
     OrganizationInput,
@@ -49,24 +64,51 @@ import type {
 
 type UserResponse = { user: User };
 
+export interface SuggestionSend {
+    to: string[];
+    cc: string[];
+    bcc: string[];
+    subject: string;
+    html: string;
+    format?: EmailFormat;
+    signatureId?: string | null;
+    includeQuote?: boolean;
+}
+
 const qs = (params: Record<string, string | undefined>) => {
     const q = new URLSearchParams(Object.entries(params).filter((e): e is [string, string] => Boolean(e[1])));
     const s = q.toString();
     return s ? `?${s}` : "";
 };
 
-async function upload(file: File): Promise<StoredFile> {
-    const form = new FormData();
-    form.append("file", file);
+function upload(file: File, onProgress?: (fraction: number) => void, signal?: AbortSignal): Promise<StoredFile> {
+    return new Promise((resolve, reject) => {
+        const xhr = new XMLHttpRequest();
+        const form = new FormData();
+        form.append("file", file);
+        xhr.open("POST", `${API_BASE}/files`);
+        xhr.withCredentials = true;
+        xhr.responseType = "json";
+        xhr.upload.onprogress = (e) => e.lengthComputable && onProgress?.(e.loaded / e.total);
+        xhr.onload = () =>
+            xhr.status < 400 ? resolve(xhr.response as StoredFile) : reject(toApiError(xhr.status, xhr.response));
+        xhr.onerror = () =>
+            reject(new ApiError("Cannot reach the server. Check your connection and try again.", 0, "network_error"));
+        xhr.onabort = () => reject(new DOMException("Upload cancelled", "AbortError"));
+        signal?.addEventListener("abort", () => xhr.abort());
+        xhr.send(form);
+    });
+}
+
+async function blob(path: string): Promise<Blob> {
     let res: Response;
     try {
-        res = await fetch(`${API_BASE}/files`, { method: "POST", body: form, credentials: "include" });
+        res = await fetch(`${API_BASE}${path}`, { credentials: "include" });
     } catch {
         throw new ApiError("Cannot reach the server. Check your connection and try again.", 0, "network_error");
     }
-    const data = await res.json().catch(() => null);
-    if (!res.ok) throw toApiError(res.status, data);
-    return data as StoredFile;
+    if (!res.ok) throw toApiError(res.status, await res.json().catch(() => null));
+    return res.blob();
 }
 
 export const api = {
@@ -77,8 +119,12 @@ export const api = {
         login: (email: string, password: string) =>
             post<UserResponse>("/auth/login", { email, password }).then((r) => r.user),
         logout: () => post<{ ok: true }>("/auth/logout"),
-        updateProfile: (body: { name?: string; signatureHtml?: string }) =>
-            patch<UserResponse>("/auth/me", body).then((r) => r.user),
+        updateProfile: (body: ProfileInput) => patch<UserResponse>("/auth/me", body).then((r) => r.user),
+        updatePreferences: (body: Partial<Preferences>) =>
+            patch<UserResponse>("/auth/preferences", body).then((r) => r.user),
+        sessions: () => request<Session[]>("/auth/sessions"),
+        endSession: (id: string) => request<{ ok: true }>(`/auth/sessions/${id}`, { method: "DELETE" }),
+        endOtherSessions: () => request<{ ok: true }>("/auth/sessions", { method: "DELETE" }),
         changePassword: (currentPassword: string, newPassword: string) =>
             post<{ ok: true }>("/auth/change-password", { currentPassword, newPassword }),
         inviteDetails: (token: string) => request<InviteDetails>(`/auth/invites/${encodeURIComponent(token)}`),
@@ -102,16 +148,19 @@ export const api = {
     },
 
     threads: {
-        list: (p: { folder: ThreadFolder; q?: string; sentBy?: string; before?: string }) =>
-            request<ThreadPage>(`/threads${qs(p)}`),
+        list: (p: ThreadFilters & { before?: string; beforeId?: string }) =>
+            request<ThreadPage>(`/threads${qs({ ...p })}`),
         counts: () => request<ThreadCounts>("/threads/counts"),
         get: (id: string) => request<ThreadDetail>(`/threads/${id}`),
-        update: (id: string, body: { unread?: boolean; closed?: boolean }) => patch<Thread>(`/threads/${id}`, body),
+        update: (id: string, body: ThreadPatch) => patch<Thread>(`/threads/${id}`, body),
+        bulk: (ids: string[], body: ThreadPatch) =>
+            post<{ updated: number; failed: number }>("/threads/bulk", { ids, patch: body }),
     },
 
     emails: {
         send: (body: SendInput) => post<SendResult>("/emails/send", body),
-        preview: (html: string) => post<{ html: string }>("/emails/preview", { html }),
+        preview: (body: SendInput) => post<EmailPreviewResult>("/emails/preview", body),
+        attachment: (messageId: string, index: number) => blob(`/messages/${messageId}/attachments/${index}`),
         attachmentUrl: (messageId: string, index: number) => `${API_BASE}/messages/${messageId}/attachments/${index}`,
     },
 
@@ -127,14 +176,18 @@ export const api = {
     files: { upload },
 
     contacts: {
-        list: (p: {
-            q?: string;
-            stage?: ContactStage;
-            status?: ContactStatus;
-            organizationId?: string;
-            ownerId?: string;
-            page?: number;
-        }) => request<ContactPage>(`/contacts${qs({ ...p, page: p.page ? String(p.page) : undefined })}`),
+        list: (p: ContactFilters & { organizationId?: string; page?: number }) =>
+            request<ContactPage>(`/contacts${qs({ ...p, page: p.page ? String(p.page) : undefined })}`),
+        tags: () => request<string[]>("/contacts/tags"),
+        bulk: (ids: string[], change: BulkContactChange) =>
+            post<{ updated: number; errors: string[] }>("/contacts/bulk", { ids, change }),
+        import: (rows: ImportRow[], options: { updateExisting: boolean; createColleges: boolean }) =>
+            post<ImportResult>("/contacts/import", { rows, ...options }),
+        export: (p: ContactFilters) => blob(`/contacts/export${qs({ ...p })}`),
+        duplicates: () => request<DuplicateGroups>("/contacts/duplicates"),
+        merge: (keepId: string, mergeId: string) => post<Contact>("/contacts/merge", { keepId, mergeId }),
+        note: (id: string, text: string) => post<{ ok: true }>(`/contacts/${id}/notes`, { text }),
+        remove: (id: string) => request<{ ok: true }>(`/contacts/${id}`, { method: "DELETE" }),
         get: (id: string) => request<ContactDetail>(`/contacts/${id}`),
         create: (body: ContactInput & { email: string }) => post<Contact>("/contacts", body),
         update: (id: string, body: ContactInput) => patch<Contact>(`/contacts/${id}`, body),
@@ -152,7 +205,7 @@ export const api = {
         suggestions: (p: { status?: SuggestionStatus; threadId?: string } = {}) =>
             request<Suggestion[]>(`/ai/suggestions${qs(p)}`),
         counts: () => request<{ pending: number }>("/ai/suggestions/counts"),
-        send: (id: string, body: { to: string[]; cc: string[]; bcc: string[]; subject: string; html: string }) =>
+        send: (id: string, body: SuggestionSend) =>
             post<{ threadId: string; messageId: string }>(`/ai/suggestions/${id}/send`, body),
         reject: (id: string, reason: string) => post<{ ok: true }>(`/ai/suggestions/${id}/reject`, { reason }),
     },
@@ -175,6 +228,10 @@ export const api = {
         edit: (id: string, body: { subject?: string; html?: string; to?: string[]; cc?: string[]; sendAt?: string }) =>
             patch<ScheduledEmail>(`/scheduled-emails/${id}`, body),
         cancel: (id: string) => post<{ ok: true }>(`/scheduled-emails/${id}/cancel`),
+        dispatch: (id: string) =>
+            post<{ status: ScheduledStatus; reason: string; threadId: string | null }>(
+                `/scheduled-emails/${id}/dispatch`,
+            ),
         sendNow: (id: string) => post<ScheduledEmail>(`/scheduled-emails/${id}/send-now`),
         approve: (id: string) => post<ScheduledEmail>(`/scheduled-emails/${id}/approve`),
         regenerate: (id: string) => post<ScheduledEmail & { warnings: string[] }>(`/scheduled-emails/${id}/regenerate`),
@@ -182,6 +239,7 @@ export const api = {
 
     analytics: {
         dashboard: (days: 7 | 30 | 90) => request<Dashboard>(`/analytics/dashboard?days=${days}`),
+        today: () => request<Today>("/analytics/today"),
     },
 
     templates: {
@@ -189,9 +247,33 @@ export const api = {
         create: (body: TemplateInput) => post<EmailTemplate>("/templates", body),
         update: (id: string, body: Partial<TemplateInput>) => patch<EmailTemplate>(`/templates/${id}`, body),
         remove: (id: string) => request<{ ok: true }>(`/templates/${id}`, { method: "DELETE" }),
-        render: (id: string, to: string[]) =>
-            post<{ subject: string; html: string }>(`/templates/${id}/render`, { to }),
+        render: (id: string, to: string[], track = true) =>
+            post<{ subject: string; html: string }>(`/templates/${id}/render`, { to, track }),
+        addStarters: () => post<{ added: number }>("/templates/starters"),
     },
+
+    search: (q: string) => request<SearchResults>(`/search${qs({ q })}`),
+
+    reminders: {
+        list: (p: { scope?: "mine" | "all"; contactId?: string; done?: "true" | "false" } = {}) =>
+            request<Reminder[]>(`/reminders${qs(p)}`),
+        create: (body: { title: string; dueAt: string; contactId?: string | null; threadId?: string | null }) =>
+            post<Reminder>("/reminders", body),
+        update: (id: string, body: { title?: string; dueAt?: string; done?: boolean }) =>
+            patch<Reminder>(`/reminders/${id}`, body),
+        remove: (id: string) => request<{ ok: true }>(`/reminders/${id}`, { method: "DELETE" }),
+    },
+
+    workspace: {
+        get: () => request<Workspace>("/workspace"),
+        update: (body: WorkspacePatch) => patch<Workspace>("/workspace", body),
+        setLogo: (dataUrl: string | null) =>
+            request<Workspace>("/workspace/logo", { method: "PUT", body: JSON.stringify({ dataUrl }) }),
+        preview: (body: WorkspacePatch) => post<{ branded: string; simple: string }>("/workspace/preview", body),
+    },
+
+    audit: (p: { userId?: string; area?: string; before?: string }) =>
+        request<{ items: AuditEntry[]; nextBefore: string | null }>(`/activities${qs(p)}`),
 
     knowledge: {
         list: () => request<KnowledgeEntry[]>("/knowledge"),

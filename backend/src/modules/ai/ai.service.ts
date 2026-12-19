@@ -18,10 +18,11 @@ import type { ContactsRepository } from "../contacts/contacts.repository.js";
 import type { KnowledgeService } from "../knowledge/knowledge.js";
 import type { MessageClassification, MessageDoc, ThreadDoc } from "../mail/mail.model.js";
 import type { MailRepository } from "../mail/mail.repository.js";
-import { DEMO_BUTTON_MARKER, renderEmail, type EmailBrand } from "../mail/email-layout.js";
+import { DEMO_BUTTON_MARKER, type EmailFormat } from "../mail/email-layout.js";
 import type { MailService } from "../mail/mail.service.js";
 import type { OrganizationsRepository } from "../organizations/organizations.repository.js";
 import type { User } from "../users/users.types.js";
+import type { WorkspaceService } from "../workspace/workspace.service.js";
 import { INTENTS, type AiKind, type Intent, type SuggestionDoc } from "./ai.model.js";
 import { checkDraft, textToEmailHtml } from "./draft.js";
 import {
@@ -95,8 +96,7 @@ interface Deps {
     mail: MailRepository;
     mailService: MailService;
     activities: ActivitiesRepository;
-    limits: { aiDailyCalls: number };
-    brand: EmailBrand;
+    workspace: WorkspaceService;
     logger: Logger;
     now?: () => Date;
 }
@@ -134,6 +134,8 @@ export class AiService {
                 429,
                 "AI_DAILY_LIMIT",
             );
+        const house = kind === "classify" ? "" : (await this.deps.workspace.settings()).ai.instructions.trim();
+        if (house) system = `${system}\n\nHOUSE STYLE (set by the Dynarock admins):\n${house}`;
         const started = Date.now();
         let inputTokens = 0;
         let outputTokens = 0;
@@ -193,7 +195,7 @@ export class AiService {
 
     private async overBudget() {
         const used = await this.deps.models.AiRun.countDocuments({ createdAt: { $gte: this.startOfDay() } });
-        return used >= this.deps.limits.aiDailyCalls;
+        return used >= (await this.deps.workspace.settings()).limits.aiDailyCalls;
     }
 
     private async knowledge() {
@@ -419,6 +421,7 @@ export class AiService {
         // A sender that failed Gmail's authentication check could be forging someone else's address.
         if (result.intent === "unsubscribe" && message.authResult !== "fail")
             await this.unsubscribe(message.from.email, thread);
+        if (!(await this.deps.workspace.settings()).ai.suggestReplies) return;
         if (message.isAutoReply || !REPLY_INTENTS.has(result.intent)) return;
 
         const latestInbound = (await this.deps.mail.messagesOf(thread._id)).findLast((m) => m.direction === "inbound");
@@ -480,9 +483,23 @@ export class AiService {
     async sendSuggestion(
         user: User,
         id: string,
-        input: { to: string[]; cc: string[]; bcc: string[]; subject: string; html: string },
+        input: {
+            to: string[];
+            cc: string[];
+            bcc: string[];
+            subject: string;
+            html: string;
+            format?: EmailFormat;
+            signatureId?: string | null;
+            includeQuote?: boolean;
+        },
     ) {
         const suggestion = await this.pending(id);
+        const claimed = await this.deps.models.Suggestion.updateOne(
+            { _id: suggestion._id, status: "pending" },
+            { $set: { status: "sending" } },
+        );
+        if (claimed.modifiedCount !== 1) throw new ConflictError("Someone else is already sending this reply.");
         try {
             const sent = await this.deps.mailService.send(user, {
                 mode: "reply",
@@ -490,7 +507,6 @@ export class AiService {
                 replyToMessageId: suggestion.forMessageId.toHexString(),
                 attachmentFileIds: [],
                 ...input,
-                html: renderEmail(input.html, this.deps.brand),
             });
             await this.deps.models.Suggestion.updateOne(
                 { _id: suggestion._id },
@@ -512,6 +528,10 @@ export class AiService {
             });
             return sent;
         } catch (error) {
+            await this.deps.models.Suggestion.updateOne(
+                { _id: suggestion._id, status: "sending" },
+                { $set: { status: "pending" } },
+            );
             if (error instanceof AppError) throw error;
             throw new UpstreamError("Sending failed. The draft is still waiting in Approvals.");
         }

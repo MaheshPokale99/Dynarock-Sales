@@ -1,12 +1,20 @@
 import { Types } from "mongoose";
-import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "../../common/errors/app-error.js";
+import { MS_PER_DAY } from "../../common/constants.js";
+import {
+    AppError,
+    ConflictError,
+    ForbiddenError,
+    NotFoundError,
+    ValidationError,
+} from "../../common/errors/app-error.js";
 import { isDuplicateKey } from "../../database/database.js";
 import type { ActivitiesRepository } from "../activities/activities.repository.js";
 import type { ActivityDoc } from "../activities/activity.model.js";
-import { toThreadDto } from "../mail/mail.dto.js";
+import { nameThreads, toThreadDto, unnamedEmails } from "../mail/mail.dto.js";
 import type { MessageDoc } from "../mail/mail.model.js";
 import type { MailRepository } from "../mail/mail.repository.js";
 import type { OrganizationDoc } from "../organizations/organization.model.js";
+import type { WorkspaceService } from "../workspace/workspace.service.js";
 import type { OrganizationsRepository } from "../organizations/organizations.repository.js";
 import {
     CONTACT_STAGES,
@@ -15,7 +23,14 @@ import {
     type ContactStage,
     type ContactStatus,
 } from "./contact.model.js";
-import { domainOf, type ContactPatch, type ContactQuery, type ContactsRepository } from "./contacts.repository.js";
+import {
+    canonicalEmail,
+    domainOf,
+    OPEN_STAGES,
+    type ContactPatch,
+    type ContactQuery,
+    type ContactsRepository,
+} from "./contacts.repository.js";
 
 // Personal email providers: never used to link a contact to a college.
 export const FREE_EMAIL_DOMAINS = new Set([
@@ -38,8 +53,24 @@ export const FREE_EMAIL_DOMAINS = new Set([
 ]);
 
 const PIPELINE_LIMIT = 50;
+const EXPORT_LIMIT = 20_000;
+const DUPLICATE_SCAN = 20_000;
+const MAX_TAGS = 20;
+const SYSTEM_SENDER = /^(mailer-daemon|postmaster)@/i;
 
-export const toContactDto = (c: ContactDoc, org?: OrganizationDoc | null) => ({
+const isStale = (c: ContactDoc, before: Date) =>
+    c.status === "active" &&
+    OPEN_STAGES.includes(c.stage) &&
+    (!c.lastContactedAt || c.lastContactedAt < before) &&
+    (!c.lastRepliedAt || c.lastRepliedAt < before);
+
+const csvCell = (value: string | null | undefined) => {
+    const text = value ?? "";
+    const safe = /^[=+\-@\t\r]/.test(text) ? `'${text}` : text;
+    return `"${safe.replace(/"/g, '""')}"`;
+};
+
+const toContactDto = (c: ContactDoc, org: OrganizationDoc | null | undefined, staleBefore: Date) => ({
     id: c._id.toHexString(),
     email: c.email,
     name: c.name,
@@ -54,6 +85,8 @@ export const toContactDto = (c: ContactDoc, org?: OrganizationDoc | null) => ({
     status: c.status,
     source: c.source,
     tags: c.tags,
+    aliases: c.aliases ?? [],
+    stale: isStale(c, staleBefore),
     notes: c.notes,
     lastContactedAt: c.lastContactedAt,
     lastRepliedAt: c.lastRepliedAt,
@@ -83,10 +116,32 @@ export interface ContactInput {
     notes?: string;
 }
 
+export interface ImportRow {
+    email: string;
+    name?: string;
+    role?: ContactRole;
+    designation?: string;
+    phone?: string;
+    college?: string;
+    city?: string;
+    tags?: string[];
+    notes?: string;
+}
+
+export interface BulkChange {
+    stage?: ContactStage;
+    lostReason?: string;
+    ownerId?: string | null;
+    status?: ContactStatus;
+    addTags?: string[];
+}
+
 export interface ContactUpdate extends Omit<Partial<ContactInput>, "email"> {
     lostReason?: string;
     status?: ContactStatus;
 }
+
+export type ContactListQuery = Omit<ContactQuery, "staleBefore"> & { stale?: boolean };
 
 const oid = (id: string | null | undefined) => (id ? new Types.ObjectId(id) : null);
 
@@ -95,6 +150,8 @@ interface Deps {
     organizations: OrganizationsRepository;
     mail: MailRepository;
     activities: ActivitiesRepository;
+    workspace: WorkspaceService;
+    now?: () => Date;
 }
 
 export class ContactsService {
@@ -106,21 +163,30 @@ export class ContactsService {
         return new Map(orgs.map((o) => [o._id.toHexString(), o]));
     }
 
-    async dtos(contacts: ContactDoc[]) {
-        const orgs = await this.orgsFor(contacts);
-        return contacts.map((c) => toContactDto(c, c.organizationId ? orgs.get(c.organizationId.toHexString()) : null));
+    async staleBefore(): Promise<Date> {
+        const { sales } = await this.deps.workspace.settings();
+        return new Date((this.deps.now?.() ?? new Date()).getTime() - sales.staleDays * MS_PER_DAY);
     }
 
-    async list(query: ContactQuery) {
+    async dtos(contacts: ContactDoc[]) {
+        const [orgs, stale] = await Promise.all([this.orgsFor(contacts), this.staleBefore()]);
+        return contacts.map((c) =>
+            toContactDto(c, c.organizationId ? orgs.get(c.organizationId.toHexString()) : null, stale),
+        );
+    }
+
+    private async query({ stale, ...query }: ContactListQuery): Promise<ContactQuery> {
+        return { ...query, ...(stale ? { staleBefore: await this.staleBefore() } : {}) };
+    }
+
+    async list(input: ContactListQuery) {
+        const query = await this.query(input);
         const { items, total } = await this.deps.contacts.list(query);
         return { items: await this.dtos(items), total, page: query.page, pageSize: query.limit };
     }
 
     async detail(id: string) {
         const contact = await this.require(id);
-        const organization = contact.organizationId
-            ? await this.deps.organizations.findById(contact.organizationId.toHexString())
-            : null;
         const threads = await this.deps.mail.threadsFor({ contactIds: [contact._id] }, 100);
         const activities = await this.deps.activities.forContact(
             contact._id,
@@ -128,8 +194,11 @@ export class ContactsService {
             100,
         );
         return {
-            contact: toContactDto(contact, organization),
-            threads: threads.map(toThreadDto),
+            contact: (await this.dtos([contact]))[0]!,
+            threads: nameThreads(
+                threads.map((t) => toThreadDto(t)),
+                await this.deps.contacts.namesByEmail(unnamedEmails(threads.flatMap((t) => t.participants))),
+            ),
             activities: activities.map(toActivityDto),
         };
     }
@@ -140,6 +209,12 @@ export class ContactsService {
             organizationId = (await this.deps.organizations.findByDomain(domainOf(input.email)))?._id ?? null;
         }
         try {
+            const merged = (await this.deps.contacts.findByEmails([input.email]))[0];
+            if (merged) {
+                throw new ConflictError(`${input.email} is already a contact.`, [
+                    merged.email === input.email ? "Search for them in Contacts." : `It belongs to ${merged.email}.`,
+                ]);
+            }
             const contact = await this.deps.contacts.create({
                 email: input.email,
                 name: input.name ?? "",
@@ -206,6 +281,228 @@ export class ContactsService {
         return (await this.dtos([updated]))[0]!;
     }
 
+    tags() {
+        return this.deps.contacts.tags();
+    }
+
+    async note(actorId: string, id: string, text: string) {
+        const contact = await this.require(id);
+        await this.record(actorId, contact._id, "contact.note", { text });
+        return { ok: true };
+    }
+
+    async bulkUpdate(actor: { id: string; role: "admin" | "sales_rep" }, ids: string[], change: BulkChange) {
+        const { addTags = [], ...patch } = change;
+        let updated = 0;
+        const errors: string[] = [];
+        for (const contact of await this.deps.contacts.findByIds(
+            [...new Set(ids)].map((id) => new Types.ObjectId(id)),
+        )) {
+            const tags = addTags.length ? [...new Set([...contact.tags, ...addTags])].slice(0, MAX_TAGS) : undefined;
+            try {
+                await this.update(actor, contact._id.toHexString(), { ...patch, ...(tags ? { tags } : {}) });
+                updated++;
+            } catch (error) {
+                if (!(error instanceof AppError)) throw error;
+                errors.push(`${contact.name || contact.email}: ${error.message}`);
+            }
+        }
+        return { updated, errors };
+    }
+
+    async remove(actorId: string, id: string) {
+        const contact = await this.require(id);
+        if (await this.deps.contacts.hasConversations(contact._id)) {
+            throw new ConflictError("This contact has conversations, so it can't be deleted.", [
+                "Set their email status to Do not contact instead. The history stays available to the team.",
+            ]);
+        }
+        await this.deps.contacts.remove(contact._id);
+        await this.record(actorId, contact._id, "contact.deleted", { email: contact.email, name: contact.name });
+    }
+
+    async exportCsv(input: Omit<ContactListQuery, "page" | "limit">): Promise<string> {
+        const query = await this.query({ ...input, page: 1, limit: EXPORT_LIMIT });
+        const contacts = await this.dtos((await this.deps.contacts.list(query)).items);
+        const columns = [
+            "Email",
+            "Name",
+            "Role",
+            "Designation",
+            "Phone",
+            "College",
+            "Stage",
+            "Status",
+            "Tags",
+            "Last contacted",
+            "Last replied",
+            "Notes",
+        ];
+        const rows = contacts.map((c) => [
+            c.email,
+            c.name,
+            c.role,
+            c.designation,
+            c.phone,
+            c.organization?.name,
+            c.stage,
+            c.status,
+            c.tags.join("; "),
+            c.lastContactedAt?.toISOString(),
+            c.lastRepliedAt?.toISOString(),
+            c.notes,
+        ]);
+        return `\uFEFF${[columns, ...rows].map((row) => row.map(csvCell).join(",")).join("\r\n")}\r\n`;
+    }
+
+    async importRows(
+        actorId: string,
+        rows: ImportRow[],
+        options: { updateExisting: boolean; createColleges: boolean },
+    ) {
+        const result = { created: 0, updated: 0, skipped: 0, collegesCreated: 0, errors: [] as string[] };
+        const colleges = new Map<string, Types.ObjectId | null>();
+        const collegeFor = async (row: ImportRow): Promise<Types.ObjectId | null> => {
+            const name = row.college?.trim();
+            const domain = domainOf(row.email);
+            const own = FREE_EMAIL_DOMAINS.has(domain) ? null : domain;
+            const key = (name || own || "").toLowerCase();
+            if (!key) return null;
+            if (colleges.has(key)) return colleges.get(key) ?? null;
+            let found = name ? await this.deps.organizations.findByName(name) : null;
+            found ??= own ? await this.deps.organizations.findByDomain(own) : null;
+            if (!found && name && options.createColleges) {
+                found = await this.deps.organizations.create({ name, domain: own, city: row.city ?? "" }, actorId);
+                result.collegesCreated++;
+            }
+            colleges.set(key, found?._id ?? null);
+            return found?._id ?? null;
+        };
+
+        const seen = new Set<string>();
+        for (const row of rows) {
+            if (seen.has(row.email)) {
+                result.skipped++;
+                continue;
+            }
+            seen.add(row.email);
+            try {
+                const existing = (await this.deps.contacts.findByEmails([row.email]))[0];
+                if (existing && !options.updateExisting) {
+                    result.skipped++;
+                    continue;
+                }
+                const organizationId = await collegeFor(row);
+                if (existing) {
+                    const patch: ContactPatch = {
+                        ...(!existing.name && row.name ? { name: row.name } : {}),
+                        ...(existing.role === "other" && row.role ? { role: row.role } : {}),
+                        ...(!existing.designation && row.designation ? { designation: row.designation } : {}),
+                        ...(!existing.phone && row.phone ? { phone: row.phone } : {}),
+                        ...(!existing.notes && row.notes ? { notes: row.notes } : {}),
+                        ...(!existing.organizationId && organizationId ? { organizationId } : {}),
+                        ...(row.tags?.some((t) => !existing.tags.includes(t))
+                            ? { tags: [...new Set([...existing.tags, ...row.tags])].slice(0, MAX_TAGS) }
+                            : {}),
+                    };
+                    if (Object.keys(patch).length === 0) {
+                        result.skipped++;
+                        continue;
+                    }
+                    await this.deps.contacts.update(existing._id, patch);
+                    result.updated++;
+                    continue;
+                }
+                await this.deps.contacts.create({
+                    email: row.email,
+                    name: row.name ?? "",
+                    role: row.role ?? "other",
+                    designation: row.designation ?? "",
+                    phone: row.phone ?? "",
+                    organizationId,
+                    ownerId: new Types.ObjectId(actorId),
+                    tags: row.tags ?? [],
+                    notes: row.notes ?? "",
+                    source: "import",
+                    createdBy: new Types.ObjectId(actorId),
+                });
+                result.created++;
+            } catch (error) {
+                if (!isDuplicateKey(error)) throw error;
+                result.errors.push(`${row.email}: couldn't be saved because it clashes with an existing record.`);
+            }
+        }
+        await this.deps.activities.record({
+            actor: { type: "user", userId: actorId },
+            action: "contact.imported",
+            meta: { created: result.created, updated: result.updated, skipped: result.skipped },
+        });
+        return result;
+    }
+
+    async duplicates() {
+        const contacts = await this.deps.contacts.forDuplicates(DUPLICATE_SCAN);
+        const groups = new Map<string, { reason: string; ids: Set<string> }>();
+        const add = (key: string, reason: string, id: string) => {
+            const group = groups.get(key) ?? { reason, ids: new Set<string>() };
+            group.ids.add(id);
+            groups.set(key, group);
+        };
+        for (const c of contacts) {
+            const id = c._id.toHexString();
+            add(`e:${canonicalEmail(c.email)}`, "Same address with a +tag", id);
+            const phone = c.phone.replace(/\D/g, "").slice(-10);
+            if (phone.length === 10) add(`p:${phone}`, "Same phone number", id);
+            const name = c.name
+                .toLowerCase()
+                .replace(/[^\p{L}\p{N}]+/gu, " ")
+                .trim();
+            if (name.includes(" ") && c.organizationId)
+                add(`n:${name}:${c.organizationId.toHexString()}`, "Same name at the same college", id);
+        }
+        const unique = new Map<string, { reason: string; ids: string[] }>();
+        for (const g of groups.values()) {
+            if (g.ids.size < 2) continue;
+            const ids = [...g.ids];
+            const key = [...ids].sort().join();
+            if (!unique.has(key)) unique.set(key, { reason: g.reason, ids });
+        }
+        const page = [...unique.values()].slice(0, 50);
+        const docs = await this.deps.contacts.findByIds(page.flatMap((g) => g.ids).map((id) => new Types.ObjectId(id)));
+        const byId = new Map((await this.dtos(docs)).map((c) => [c.id, c]));
+        return {
+            total: unique.size,
+            groups: page.map((g) => ({
+                reason: g.reason,
+                contacts: g.ids.flatMap((id) => (byId.has(id) ? [byId.get(id)!] : [])),
+            })),
+        };
+    }
+
+    async merge(actorId: string, keepId: string, mergeId: string) {
+        if (keepId === mergeId) throw new ValidationError("Pick two different contacts");
+        const [keep, other] = await Promise.all([this.require(keepId), this.require(mergeId)]);
+        const latest = (a: Date | null, b: Date | null) => (a && b ? (a > b ? a : b) : (a ?? b));
+        await this.deps.contacts.moveReferences(other._id, keep._id);
+        await this.deps.contacts.remove(other._id);
+        const updated = await this.deps.contacts.update(keep._id, {
+            name: keep.name || other.name,
+            designation: keep.designation || other.designation,
+            phone: keep.phone || other.phone,
+            role: keep.role === "other" ? other.role : keep.role,
+            organizationId: keep.organizationId ?? other.organizationId,
+            ownerId: keep.ownerId ?? other.ownerId,
+            status: keep.status !== "active" ? keep.status : other.status,
+            tags: [...new Set([...keep.tags, ...other.tags])].slice(0, MAX_TAGS),
+            notes: [keep.notes, other.notes].filter(Boolean).join("\n\n"),
+            aliases: [...new Set([...(keep.aliases ?? []), other.email, ...(other.aliases ?? [])])],
+            lastContactedAt: latest(keep.lastContactedAt, other.lastContactedAt),
+            lastRepliedAt: latest(keep.lastRepliedAt, other.lastRepliedAt),
+        });
+        await this.record(actorId, keep._id, "contact.merged", { email: other.email });
+        return (await this.dtos([updated!]))[0]!;
+    }
+
     async pipeline(query: { q?: string; ownerId?: string }) {
         const stages = await Promise.all(
             CONTACT_STAGES.map(async (stage) => {
@@ -213,14 +510,12 @@ export class ContactsService {
                 return { stage, total, contacts };
             }),
         );
-        const orgs = await this.orgsFor(stages.flatMap((s) => s.contacts));
+        const dtos = new Map((await this.dtos(stages.flatMap((s) => s.contacts))).map((c) => [c.id, c]));
         return {
             stages: stages.map((s) => ({
                 stage: s.stage,
                 total: s.total,
-                contacts: s.contacts.map((c) =>
-                    toContactDto(c, c.organizationId ? orgs.get(c.organizationId.toHexString()) : null),
-                ),
+                contacts: s.contacts.map((c) => dtos.get(c._id.toHexString())!),
             })),
         };
     }
@@ -231,6 +526,14 @@ export class ContactsService {
         return (await this.deps.contacts.findByCanonicalEmails(emails)).filter((c) => c.status !== "active");
     }
 
+    async suggest(q: string, limit: number) {
+        return (await this.deps.contacts.suggest(q, limit)).map(({ email, name }) => ({ email, name }));
+    }
+
+    namesByEmail(emails: string[]) {
+        return this.deps.contacts.namesByEmail(emails);
+    }
+
     async forThread(contactIds: Types.ObjectId[]) {
         return this.dtos(await this.deps.contacts.findByIds(contactIds));
     }
@@ -239,7 +542,8 @@ export class ContactsService {
     async linkMessage(mailboxEmail: string, threadId: Types.ObjectId, m: MessageDoc, isNew: boolean): Promise<void> {
         const people = new Map<string, string>();
         for (const a of [m.from, ...m.to, ...m.cc, ...m.bcc]) {
-            if (a.email !== mailboxEmail && a.email.includes("@") && !people.has(a.email)) people.set(a.email, a.name);
+            if (a.email === mailboxEmail || !a.email.includes("@") || SYSTEM_SENDER.test(a.email)) continue;
+            if (!people.has(a.email)) people.set(a.email, a.name);
         }
         const orgCache = new Map<string, OrganizationDoc | null>();
         const orgFor = async (domain: string) => {

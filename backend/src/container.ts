@@ -38,6 +38,11 @@ import { MailboxRepository } from "./modules/mailbox/mailbox.repository.js";
 import { MailboxService } from "./modules/mailbox/mailbox.service.js";
 import { SystemController } from "./modules/system/system.controller.js";
 import { SystemService } from "./modules/system/system.service.js";
+import { ActivitiesController } from "./modules/activities/activities.http.js";
+import { RemindersController, RemindersService } from "./modules/reminders/reminders.js";
+import { SearchController, SearchService } from "./modules/search/search.js";
+import { WorkspaceController } from "./modules/workspace/workspace.http.js";
+import { WorkspaceService } from "./modules/workspace/workspace.service.js";
 import { UsersController } from "./modules/users/users.controller.js";
 import { UsersRepository } from "./modules/users/users.repository.js";
 import { UsersService } from "./modules/users/users.service.js";
@@ -73,7 +78,8 @@ export function createContainer(config: AppConfig, logger: Logger, overrides: Co
     const knowledge = new KnowledgeService(models);
     const templates = new TemplatesService(models);
     const locks = new Locks(models);
-    const contacts = new ContactsService(repositories);
+    const workspace = new WorkspaceService({ models, activities: repositories.activities, config });
+    const contacts = new ContactsService({ ...repositories, workspace, now });
     const organizations = new OrganizationsService({ ...repositories, contactsService: contacts });
     const auth = new AuthService({ ...repositories, config: config.auth, now });
     const users = new UsersService({ ...repositories, config, now });
@@ -99,7 +105,7 @@ export function createContainer(config: AppConfig, logger: Logger, overrides: Co
         sync,
         mailbox,
         files,
-        limits: config.limits,
+        workspace,
         logger,
         now,
     });
@@ -109,8 +115,7 @@ export function createContainer(config: AppConfig, logger: Logger, overrides: Co
         models,
         knowledge,
         mailService: mail,
-        limits: config.limits,
-        brand: config.email,
+        workspace,
         logger,
         now,
     });
@@ -118,13 +123,15 @@ export function createContainer(config: AppConfig, logger: Logger, overrides: Co
         ...repositories,
         models,
         mailService: mail,
+        files,
         ai,
         locks,
-        config: { apiUrl: config.apiUrl, encryptionKey: config.gmail.encryptionKey, brand: config.email },
+        config: { apiUrl: config.apiUrl, encryptionKey: config.gmail.encryptionKey },
         logger,
         now,
     });
     sync.addInboundHook((threadId, messageId) => automation.onInbound(threadId, messageId));
+    sync.addBounceHook((threadId, emails) => automation.onBounce(threadId, emails));
     sync.addInboundHook((threadId, messageId) => ai.enqueueInbound(threadId, messageId));
     const system = new SystemService(database, config);
 
@@ -148,6 +155,7 @@ export function createContainer(config: AppConfig, logger: Logger, overrides: Co
             ai,
             automation,
             templates,
+            workspace,
         },
         cookie,
         controllers: {
@@ -163,7 +171,13 @@ export function createContainer(config: AppConfig, logger: Logger, overrides: Co
             ai: new AiController(ai),
             automation: new AutomationController(automation),
             templates: new TemplatesController(templates),
-            analytics: new AnalyticsController(new AnalyticsService(models, now)),
+            workspace: new WorkspaceController(workspace),
+            reminders: new RemindersController(new RemindersService(models, repositories.activities, now)),
+            search: new SearchController(new SearchService(models, (emails) => contacts.namesByEmail(emails))),
+            activities: new ActivitiesController(repositories.activities),
+            analytics: new AnalyticsController(
+                new AnalyticsService(models, now, (emails) => contacts.namesByEmail(emails)),
+            ),
             system: new SystemController(system),
         },
     };

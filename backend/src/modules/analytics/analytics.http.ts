@@ -2,7 +2,7 @@ import { Hono, type Context } from "hono";
 import { z } from "zod";
 import type { AppEnv } from "../../common/http/app-env.js";
 import { parseQuery } from "../../common/http/request.js";
-import { requireAuth } from "../auth/auth.middleware.js";
+import { currentAuth, requireAuth } from "../auth/auth.middleware.js";
 import type { AnalyticsService } from "./analytics.service.js";
 
 const query = z.object({
@@ -15,8 +15,12 @@ const query = z.object({
 export class AnalyticsController {
     constructor(private readonly service: AnalyticsService) {}
 
+    today = async (c: Context<AppEnv>) => c.json(await this.service.today(currentAuth(c).user));
+
     dashboard = async (c: Context<AppEnv>) => c.json(await this.service.dashboard(parseQuery(c, query).days));
 }
 
 export const createAnalyticsRoutes = (controller: AnalyticsController) =>
-    new Hono<AppEnv>().get("/dashboard", requireAuth, controller.dashboard);
+    new Hono<AppEnv>()
+        .get("/dashboard", requireAuth, controller.dashboard)
+        .get("/today", requireAuth, controller.today);

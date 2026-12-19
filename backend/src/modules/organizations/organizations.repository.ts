@@ -21,6 +21,12 @@ export class OrganizationsRepository {
         return this.models.Organization.findOne({ domain: domain.toLowerCase() }).lean<OrganizationDoc>();
     }
 
+    findByName(name: string): Promise<OrganizationDoc | null> {
+        return this.models.Organization.findOne({
+            name: new RegExp(`^${escapeRegex(name)}$`, "i"),
+        }).lean<OrganizationDoc>();
+    }
+
     async list(q: string | undefined, type: OrganizationType | undefined, limit: number): Promise<OrganizationDoc[]> {
         const filter: QueryFilter<OrganizationDoc> = {};
         if (type) filter.type = type;

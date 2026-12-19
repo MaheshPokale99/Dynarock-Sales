@@ -57,6 +57,10 @@ export class MailboxService {
         return key;
     }
 
+    get address(): string {
+        return this.deps.config.mailboxAddress;
+    }
+
     async status(): Promise<MailboxStatus> {
         const { config } = this.deps;
         const doc = config.enabled ? await this.deps.mailboxes.findByEmail(config.mailboxAddress) : null;

@@ -1,66 +1,149 @@
 "use client";
 
-import { Eye } from "lucide-react";
+import { useQuery } from "@tanstack/react-query";
+import { Monitor, Moon, Smartphone, Sun, Type } from "lucide-react";
 import { useState } from "react";
-import { Button } from "@/components/ui/button";
-import {
-    Dialog,
-    DialogContent,
-    DialogDescription,
-    DialogHeader,
-    DialogTitle,
-    DialogTrigger,
-} from "@/components/ui/dialog";
-import { Spinner } from "@/components/ui/spinner";
-import { api, errorMessage } from "@/lib/api";
-import { EmailBody } from "@/features/inbox/email-body";
+import { ErrorState } from "@/components/common/page-header";
+import { Badge } from "@/components/ui/badge";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Toggle } from "@/components/ui/toggle";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import { usePreferences } from "@/hooks/use-preferences";
+import { api, errorMessage, type SendInput } from "@/lib/api";
+import { cn } from "@/lib/utils";
 
-// Shows the email in the Dynarock layout, exactly as the server will send it.
-export function EmailPreview({ html, disabled }: { html: string; disabled?: boolean }) {
-    const [open, setOpen] = useState(false);
-    const [preview, setPreview] = useState<string | null>(null);
-    const [error, setError] = useState("");
+type View = "desktop" | "mobile" | "text";
 
-    const load = async () => {
-        setPreview(null);
-        setError("");
-        try {
-            setPreview((await api.emails.preview(html)).html);
-        } catch (e) {
-            setError(errorMessage(e));
-        }
-    };
+export const previewDocument = (html: string, dark: boolean) =>
+    `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src https: http: data:; style-src 'unsafe-inline'"><base target="_blank"></head><body style="margin:0;padding:${html.includes("data-layout") ? 0 : "16px"};background:${dark ? "#0a0a0a" : "#ffffff"};${dark && !html.includes("data-layout") ? "filter:invert(0.9) hue-rotate(180deg);background:#ffffff;" : ""}">${html.replaceAll(
+        "@media (prefers-color-scheme:dark)",
+        dark ? "@media all" : "@media not all",
+    )}</body></html>`;
 
+export function EmailFrame({
+    html,
+    device,
+    dark = false,
+    className,
+}: {
+    html: string;
+    device: "desktop" | "mobile";
+    dark?: boolean;
+    className?: string;
+}) {
     return (
-        <Dialog
-            open={open}
-            onOpenChange={(next) => {
-                setOpen(next);
-                if (next) void load();
-            }}
-        >
-            <DialogTrigger render={<Button type="button" variant="ghost" size="sm" disabled={disabled} />}>
-                <Eye data-icon="inline-start" />
-                Preview
-            </DialogTrigger>
-            <DialogContent className="max-h-[92svh] overflow-y-auto sm:max-w-2xl">
+        <div className={cn("flex min-h-0 justify-center overflow-hidden bg-muted", className)}>
+            <iframe
+                title="Email preview"
+                sandbox="allow-popups allow-popups-to-escape-sandbox"
+                srcDoc={previewDocument(html, dark)}
+                className={cn(
+                    "h-full border-0 bg-white",
+                    device === "mobile" ? "w-[375px] max-w-full border-x" : "w-full",
+                )}
+            />
+        </div>
+    );
+}
+
+export function EmailPreviewDialog({ input, onClose }: { input: SendInput | null; onClose: () => void }) {
+    return (
+        <Dialog open={input !== null} onOpenChange={(next) => !next && onClose()}>
+            <DialogContent className="flex h-[92svh] max-h-[900px] flex-col gap-3 sm:max-w-4xl">
                 <DialogHeader>
                     <DialogTitle>Preview</DialogTitle>
                     <DialogDescription>
-                        How the email looks to the recipient. Put [[BOOK_DEMO]] on its own line to add a &ldquo;Book a
-                        demo&rdquo; button.
+                        Built by the server from the same code that sends it, so this is what they receive.
                     </DialogDescription>
                 </DialogHeader>
-                {error ? (
-                    <p className="text-sm text-destructive">{error}</p>
-                ) : preview === null ? (
-                    <div className="flex justify-center py-10">
-                        <Spinner />
-                    </div>
-                ) : (
-                    <EmailBody html={preview} />
-                )}
+                {input && <PreviewBody input={input} />}
             </DialogContent>
         </Dialog>
+    );
+}
+
+function PreviewBody({ input }: { input: SendInput }) {
+    const { previewDevice } = usePreferences();
+    const [view, setView] = useState<View>(previewDevice);
+    const [dark, setDark] = useState(false);
+    const [openedAt] = useState(() => Date.now());
+    const preview = useQuery({
+        queryKey: ["email-preview", openedAt],
+        queryFn: () => api.emails.preview(input),
+        gcTime: 0,
+        staleTime: Infinity,
+    });
+    const people = [...input.to, ...input.cc];
+
+    return (
+        <>
+            <div className="flex flex-wrap items-center gap-2">
+                <ToggleGroup
+                    value={[view]}
+                    onValueChange={(v) => v[0] && setView(v[0] as View)}
+                    variant="outline"
+                    size="sm"
+                    aria-label="Preview as"
+                >
+                    <ToggleGroupItem value="desktop">
+                        <Monitor aria-hidden />
+                        Desktop
+                    </ToggleGroupItem>
+                    <ToggleGroupItem value="mobile">
+                        <Smartphone aria-hidden />
+                        Mobile
+                    </ToggleGroupItem>
+                    <ToggleGroupItem value="text">
+                        <Type aria-hidden />
+                        Plain text
+                    </ToggleGroupItem>
+                </ToggleGroup>
+                <Toggle
+                    size="sm"
+                    variant="outline"
+                    pressed={dark}
+                    onPressedChange={setDark}
+                    disabled={view === "text"}
+                    aria-label="Show in a dark mail app"
+                >
+                    {dark ? <Moon aria-hidden /> : <Sun aria-hidden />}
+                    {dark ? "Dark mail app" : "Light mail app"}
+                </Toggle>
+                {preview.data && (
+                    <Badge variant="outline" className="ml-auto">
+                        {preview.data.format === "branded" ? "Branded layout" : "Simple layout"}
+                    </Badge>
+                )}
+            </div>
+            {preview.isError ? (
+                <ErrorState message={errorMessage(preview.error)} onRetry={() => void preview.refetch()} />
+            ) : preview.isPending ? (
+                <Skeleton className="min-h-0 flex-1 rounded-lg" />
+            ) : (
+                <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-lg border">
+                    <dl className="space-y-0.5 border-b bg-card px-4 py-2.5 text-sm">
+                        <dt className="sr-only">Subject</dt>
+                        <dd className="truncate text-base font-semibold">{preview.data.subject || "(no subject)"}</dd>
+                        <dt className="sr-only">From</dt>
+                        <dd className="truncate">
+                            {preview.data.from.name}{" "}
+                            <span className="text-muted-foreground">&lt;{preview.data.from.email}&gt;</span>
+                        </dd>
+                        <dt className="sr-only">To</dt>
+                        <dd className="truncate text-xs text-muted-foreground">
+                            to {people.length ? people.join(", ") : "(no recipients yet)"}
+                        </dd>
+                    </dl>
+                    {view === "text" ? (
+                        <pre className="min-h-0 flex-1 overflow-auto p-4 font-mono text-xs whitespace-pre-wrap">
+                            {preview.data.text}
+                        </pre>
+                    ) : (
+                        <EmailFrame html={preview.data.html} device={view} dark={dark} className="flex-1" />
+                    )}
+                </div>
+            )}
+        </>
     );
 }

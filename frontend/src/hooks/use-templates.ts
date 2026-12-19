@@ -23,3 +23,11 @@ export function useDeleteTemplate() {
         onSuccess: () => qc.invalidateQueries({ queryKey: key }),
     });
 }
+
+export function useAddStarters() {
+    const qc = useQueryClient();
+    return useMutation({
+        mutationFn: api.templates.addStarters,
+        onSuccess: () => qc.invalidateQueries({ queryKey: key }),
+    });
+}

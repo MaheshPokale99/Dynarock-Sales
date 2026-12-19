@@ -1,11 +1,11 @@
 "use client";
 
-import { CalendarClock, Pause, Play, Square } from "lucide-react";
+import { Pause, Play, Repeat2, Square } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
+import { OptionSelect } from "@/components/common/option-select";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Spinner } from "@/components/ui/spinner";
 import {
     useAutomationSettings,
@@ -14,74 +14,77 @@ import {
     useSequences,
     useThreadAutomation,
 } from "@/hooks/use-automation";
-import { errorMessage, type ThreadAutomation } from "@/lib/api";
+import { errorMessage } from "@/lib/api";
+import { STOP_REASONS } from "@/lib/labels";
+import { cn } from "@/lib/utils";
 import { ScheduledItem } from "../followups/scheduled-item";
 
-const STOPPED: Record<NonNullable<NonNullable<ThreadAutomation["enrollment"]>["stopReason"]>, string> = {
-    replied: "the client replied",
-    unsubscribed: "the contact can’t be emailed",
-    bounced: "the email bounced",
-    manual: "a team member stopped them",
-    failed: "sending kept failing",
-};
+export function StepDots({ done, total, paused }: { done: number; total: number; paused?: boolean }) {
+    return (
+        <span className="flex items-center gap-1" role="img" aria-label={`${done} of ${total} follow-ups sent`}>
+            {Array.from({ length: total }, (_, i) => (
+                <span
+                    key={i}
+                    className={cn(
+                        "h-1.5 w-5 rounded-full",
+                        i < done ? "bg-success" : i === done && !paused ? "bg-info" : "bg-switch-background",
+                    )}
+                />
+            ))}
+        </span>
+    );
+}
 
 function StartFollowUps({ threadId }: { threadId: string }) {
     const { data: plans } = useSequences();
     const { data: settings } = useAutomationSettings();
-    const active = (plans ?? []).filter((p) => p.active);
+    const active = (plans ?? []).filter((p) => p.active && p.steps.length > 0);
     const [picked, setPicked] = useState<string | null>(null);
     const enroll = useEnroll();
-    const planId = picked ?? settings?.defaultSequenceId ?? active[0]?.id ?? null;
-    if (active.length === 0) return null;
+    const planId = picked ?? active.find((p) => p.id === settings?.defaultSequenceId)?.id ?? active[0]?.id;
+    if (!planId) return null;
 
     return (
-        <div className="flex flex-wrap items-center gap-2 rounded-xl border border-dashed p-3 text-sm">
-            <CalendarClock className="size-4 text-muted-foreground" aria-hidden />
-            <span className="text-muted-foreground">No reply yet? Follow up automatically:</span>
-            <Select
-                value={planId ?? ""}
-                onValueChange={(v) => setPicked(v as string)}
-                items={active.map((p) => ({ value: p.id, label: p.name }))}
-            >
-                <SelectTrigger size="sm" className="min-w-44" aria-label="Follow-up plan">
-                    <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                    {active.map((p) => (
-                        <SelectItem key={p.id} value={p.id}>
-                            {p.name}
-                        </SelectItem>
-                    ))}
-                </SelectContent>
-            </Select>
-            <Button
-                size="sm"
-                disabled={!planId || enroll.isPending}
-                onClick={() =>
-                    planId &&
-                    enroll.mutate(
-                        { threadId, sequenceId: planId },
-                        {
-                            onSuccess: () => toast.success("Follow-ups scheduled"),
-                            onError: (e) => toast.error(errorMessage(e)),
-                        },
-                    )
-                }
-            >
-                {enroll.isPending && <Spinner data-icon="inline-start" />}
-                Start follow-ups
-            </Button>
+        <div className="flex flex-wrap items-center gap-2 rounded-lg border border-dashed px-3 py-2 text-sm">
+            <Repeat2 className="size-4 text-muted-foreground" aria-hidden />
+            <span className="text-muted-foreground">Follow up if they don’t reply</span>
+            <div className="ml-auto flex items-center gap-1.5">
+                <OptionSelect
+                    size="sm"
+                    label="Follow-up plan"
+                    value={planId}
+                    onChange={setPicked}
+                    options={active.map((p) => ({ value: p.id, label: p.name }))}
+                />
+                <Button
+                    size="sm"
+                    disabled={enroll.isPending}
+                    onClick={() =>
+                        enroll.mutate(
+                            { threadId, sequenceId: planId },
+                            {
+                                onSuccess: () => toast.success("Follow-ups scheduled"),
+                                onError: (e) => toast.error(errorMessage(e)),
+                            },
+                        )
+                    }
+                >
+                    {enroll.isPending && <Spinner data-icon="inline-start" />}
+                    Start
+                </Button>
+            </div>
         </div>
     );
 }
 
-// Follow-ups for one conversation: the plan, what's scheduled, and controls.
 export function AutomationPanel({ threadId, canStart }: { threadId: string; canStart: boolean }) {
     const { data } = useThreadAutomation(threadId);
     const action = useEnrollmentAction();
     if (!data) return null;
     const { enrollment, scheduled } = data;
     const running = enrollment && (enrollment.status === "active" || enrollment.status === "paused");
+    const ended = !running && enrollment;
+    if (!running && !canStart && scheduled.length === 0 && !ended) return null;
 
     const run = (a: "stop" | "pause" | "resume", done: string) =>
         enrollment &&
@@ -91,19 +94,24 @@ export function AutomationPanel({ threadId, canStart }: { threadId: string; canS
         );
 
     return (
-        <section aria-label="Follow-ups" className="space-y-3">
+        <section aria-label="Follow-ups" className="space-y-2">
             {running && (
-                <div className="flex flex-wrap items-center gap-2 text-sm">
-                    <CalendarClock className="size-4 text-muted-foreground" aria-hidden />
+                <div className="flex flex-wrap items-center gap-2.5 rounded-lg border bg-card px-3 py-1.5 text-sm">
+                    <Repeat2 className="size-4 text-info" aria-hidden />
                     <span className="font-medium">{enrollment.sequence?.name ?? "Follow-ups"}</span>
-                    <Badge variant="outline">
+                    <StepDots
+                        done={enrollment.currentStep}
+                        total={enrollment.totalSteps}
+                        paused={enrollment.status === "paused"}
+                    />
+                    <span className="text-xs text-muted-foreground">
                         {enrollment.currentStep} of {enrollment.totalSteps} sent
-                    </Badge>
+                    </span>
                     {enrollment.status === "paused" && <Badge variant="secondary">Paused</Badge>}
-                    <div className="ml-auto flex gap-1">
+                    <div className="ml-auto flex">
                         {enrollment.status === "active" ? (
                             <Button
-                                size="sm"
+                                size="xs"
                                 variant="ghost"
                                 onClick={() => run("pause", "Follow-ups paused")}
                                 disabled={action.isPending}
@@ -113,7 +121,7 @@ export function AutomationPanel({ threadId, canStart }: { threadId: string; canS
                             </Button>
                         ) : (
                             <Button
-                                size="sm"
+                                size="xs"
                                 variant="ghost"
                                 onClick={() => run("resume", "Follow-ups resumed")}
                                 disabled={action.isPending}
@@ -123,7 +131,7 @@ export function AutomationPanel({ threadId, canStart }: { threadId: string; canS
                             </Button>
                         )}
                         <Button
-                            size="sm"
+                            size="xs"
                             variant="ghost"
                             onClick={() => run("stop", "Follow-ups stopped")}
                             disabled={action.isPending}
@@ -137,13 +145,14 @@ export function AutomationPanel({ threadId, canStart }: { threadId: string; canS
             {scheduled.map((s) => (
                 <ScheduledItem key={s.id} item={s} showThread={false} />
             ))}
-            {!running && enrollment?.status === "stopped" && enrollment.stopReason && (
-                <p className="text-xs text-muted-foreground">
-                    Follow-ups stopped because {STOPPED[enrollment.stopReason]}.
+            {ended && (
+                <p className="px-1 text-xs text-muted-foreground">
+                    {enrollment.status === "completed"
+                        ? "Every follow-up in the plan was sent."
+                        : enrollment.stopReason
+                          ? `Follow-ups stopped because ${STOP_REASONS[enrollment.stopReason]}.`
+                          : ""}
                 </p>
-            )}
-            {!running && enrollment?.status === "completed" && (
-                <p className="text-xs text-muted-foreground">All follow-ups in the plan were sent.</p>
             )}
             {!running && canStart && <StartFollowUps threadId={threadId} />}
         </section>

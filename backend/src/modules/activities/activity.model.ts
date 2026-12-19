@@ -34,6 +34,18 @@ export const ACTIVITY_ACTIONS = [
     "followup.edited",
     "followup.approved",
     "followup.sent_now",
+    "followup.paused",
+    "followup.resumed",
+    "workspace.updated",
+    "automation.updated",
+    "contact.imported",
+    "contact.deleted",
+    "contact.bounced",
+    "contact.merged",
+    "contact.note",
+    "reminder.created",
+    "reminder.completed",
+    "email.undone",
 ] as const;
 export type ActivityAction = (typeof ACTIVITY_ACTIONS)[number];
 

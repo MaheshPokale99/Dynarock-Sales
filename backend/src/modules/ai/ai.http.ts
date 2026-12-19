@@ -4,6 +4,7 @@ import type { AppEnv } from "../../common/http/app-env.js";
 import { parseBody, parseParams, parseQuery } from "../../common/http/request.js";
 import { emailAddress, idParams, objectId } from "../../common/http/schemas.js";
 import { currentAuth, requireAuth } from "../auth/auth.middleware.js";
+import { EMAIL_FORMATS } from "../mail/email-layout.js";
 import { SUGGESTION_STATUSES } from "./ai.model.js";
 import type { AiService } from "./ai.service.js";
 import { REWRITE_ACTIONS, TONES } from "./prompts.js";
@@ -28,6 +29,9 @@ const sendBody = z.object({
     bcc: recipients,
     subject: z.string().max(300).default(""),
     html: z.string().min(1).max(500_000),
+    format: z.enum(EMAIL_FORMATS).optional(),
+    signatureId: z.string().max(40).nullable().optional(),
+    includeQuote: z.boolean().default(false),
 });
 
 const listQuery = z.object({ status: z.enum(SUGGESTION_STATUSES).default("pending"), threadId: objectId.optional() });

@@ -1,7 +1,9 @@
 import type { Context } from "hono";
 import type { AppEnv } from "../../common/http/app-env.js";
 import { parseBody, parseParams } from "../../common/http/request.js";
+import { idParams } from "../../common/http/schemas.js";
 import { clientAddress } from "../../common/middleware/rate-limit.js";
+import { preferencesPatch } from "../users/preferences.js";
 import { acceptInviteBody, changePasswordBody, loginBody, tokenParams, updateProfileBody } from "./auth.schema.js";
 import { clearSessionCookie, currentAuth, setSessionCookie, type CookieSettings } from "./auth.middleware.js";
 import type { AuthService, ClientMeta } from "./auth.service.js";
@@ -38,6 +40,27 @@ export class AuthController {
     updateProfile = async (c: Context<AppEnv>) => {
         const patch = await parseBody(c, updateProfileBody);
         return c.json({ user: await this.service.updateProfile(currentAuth(c).user.id, patch) });
+    };
+
+    updatePreferences = async (c: Context<AppEnv>) => {
+        const patch = await parseBody(c, preferencesPatch);
+        return c.json({ user: await this.service.updatePreferences(currentAuth(c).user.id, patch) });
+    };
+
+    sessions = async (c: Context<AppEnv>) => {
+        const auth = currentAuth(c);
+        return c.json(await this.service.sessions(auth.user.id, auth.tokenHash));
+    };
+
+    revokeSession = async (c: Context<AppEnv>) => {
+        await this.service.revokeSession(currentAuth(c).user.id, parseParams(c, idParams).id);
+        return c.json({ ok: true });
+    };
+
+    revokeOtherSessions = async (c: Context<AppEnv>) => {
+        const auth = currentAuth(c);
+        await this.service.revokeOtherSessions(auth.user.id, auth.tokenHash);
+        return c.json({ ok: true });
     };
 
     changePassword = async (c: Context<AppEnv>) => {

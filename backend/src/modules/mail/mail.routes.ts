@@ -7,6 +7,7 @@ export const createMailRoutes = (controller: MailController) =>
     new Hono<AppEnv>()
         .get("/threads", requireAuth, controller.list)
         .get("/threads/counts", requireAuth, controller.counts)
+        .post("/threads/bulk", requireAuth, controller.updateMany)
         .get("/threads/:id", requireAuth, controller.detail)
         .patch("/threads/:id", requireAuth, controller.update)
         .get("/messages/:id/attachments/:index", requireAuth, controller.attachment)

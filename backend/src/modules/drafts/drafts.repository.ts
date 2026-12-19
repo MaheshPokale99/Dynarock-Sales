@@ -1,5 +1,6 @@
 import { Types } from "mongoose";
 import type { Models } from "../../database/models.js";
+import type { EmailFormat } from "../mail/email-layout.js";
 import type { ComposeMode, DraftDoc } from "./draft.model.js";
 
 export interface DraftInput {
@@ -11,11 +12,19 @@ export interface DraftInput {
     subject?: string;
     html?: string;
     attachments?: { fileId: string; filename: string; mimeType: string; size: number }[];
+    replyToMessageId?: string | null;
+    format?: EmailFormat | null;
+    signatureId?: string | null;
+    includeQuote?: boolean;
+    forwardAttachments?: number[];
 }
 
 const toDoc = (input: DraftInput) => ({
     ...input,
     ...(input.threadId !== undefined ? { threadId: input.threadId ? new Types.ObjectId(input.threadId) : null } : {}),
+    ...(input.replyToMessageId !== undefined
+        ? { replyToMessageId: input.replyToMessageId ? new Types.ObjectId(input.replyToMessageId) : null }
+        : {}),
     ...(input.attachments
         ? { attachments: input.attachments.map((a) => ({ ...a, fileId: new Types.ObjectId(a.fileId) })) }
         : {}),

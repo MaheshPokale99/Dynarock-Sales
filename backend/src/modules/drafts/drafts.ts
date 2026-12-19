@@ -5,6 +5,7 @@ import type { AppEnv } from "../../common/http/app-env.js";
 import { parseBody, parseParams } from "../../common/http/request.js";
 import { idParams, objectId } from "../../common/http/schemas.js";
 import { currentAuth, requireAuth } from "../auth/auth.middleware.js";
+import { EMAIL_FORMATS } from "../mail/email-layout.js";
 import { COMPOSE_MODES, type DraftDoc } from "./draft.model.js";
 import type { DraftsRepository } from "./drafts.repository.js";
 
@@ -28,6 +29,11 @@ const draftBody = z
                 }),
             )
             .max(10),
+        replyToMessageId: objectId.nullable(),
+        format: z.enum(EMAIL_FORMATS).nullable(),
+        signatureId: z.string().max(40).nullable(),
+        includeQuote: z.boolean(),
+        forwardAttachments: z.array(z.number().int().min(0).max(100)).max(20),
     })
     .partial();
 
@@ -41,6 +47,11 @@ const toDto = (d: DraftDoc) => ({
     subject: d.subject,
     html: d.html,
     attachments: d.attachments.map((a) => ({ ...a, fileId: a.fileId.toHexString() })),
+    replyToMessageId: d.replyToMessageId?.toHexString() ?? null,
+    format: d.format ?? null,
+    signatureId: d.signatureId ?? null,
+    includeQuote: d.includeQuote ?? true,
+    forwardAttachments: d.forwardAttachments ?? [],
     updatedAt: d.updatedAt,
 });
 

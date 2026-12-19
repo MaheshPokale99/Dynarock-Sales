@@ -23,6 +23,8 @@ const isoDate = z.iso.datetime({ offset: true }).transform((v) => new Date(v));
 const composeBody = sendBody.extend({
     followUp: z.object({ sequenceId: objectId }).nullable().optional(),
     sendAt: isoDate.optional(),
+    undoSeconds: z.number().int().min(1).max(30).optional(),
+    clientToken: z.string().min(8).max(80).optional(),
 });
 
 const settingsBody = z
@@ -67,7 +69,6 @@ const listQuery = z.object({
     kind: z.enum(["follow_up", "send_later"]).optional(),
     threadId: objectId.optional(),
 });
-const previewBody = z.object({ html: z.string().max(500_000) });
 const enrollBody = z.object({ sequenceId: objectId });
 const enrollmentAction = z.object({ id: objectId, action: z.enum(["stop", "pause", "resume"]) });
 
@@ -77,7 +78,11 @@ export class AutomationController {
     send = async (c: Context<AppEnv>) =>
         c.json(await this.service.composeSend(currentAuth(c).user, await parseBody(c, composeBody)), 201);
 
-    preview = async (c: Context<AppEnv>) => c.json(this.service.preview((await parseBody(c, previewBody)).html));
+    preview = async (c: Context<AppEnv>) =>
+        c.json(await this.service.preview(currentAuth(c).user, await parseBody(c, sendBody)));
+
+    dispatch = async (c: Context<AppEnv>) =>
+        c.json(await this.service.dispatch(currentAuth(c).user, parseParams(c, idParams).id));
 
     settings = async (c: Context<AppEnv>) => c.json(await this.service.settings());
 
@@ -161,6 +166,7 @@ export const createAutomationRoutes = (controller: AutomationController) =>
         .get("/scheduled-emails/counts", requireAuth, controller.counts)
         .patch("/scheduled-emails/:id", requireAuth, controller.edit)
         .post("/scheduled-emails/:id/cancel", requireAuth, controller.cancel)
+        .post("/scheduled-emails/:id/dispatch", requireAuth, controller.dispatch)
         .post("/scheduled-emails/:id/approve", requireAuth, controller.approve)
         .post("/scheduled-emails/:id/send-now", requireAuth, controller.sendNow)
         .post("/scheduled-emails/:id/regenerate", requireAuth, controller.regenerate);

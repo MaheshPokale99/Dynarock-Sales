@@ -28,6 +28,17 @@ export class ActivitiesRepository {
         });
     }
 
+    list(query: { userId?: string; actions?: ActivityAction[]; before?: Date; limit: number }): Promise<ActivityDoc[]> {
+        return this.models.Activity.find({
+            ...(query.userId ? { "actor.userId": new Types.ObjectId(query.userId) } : {}),
+            ...(query.actions ? { action: { $in: query.actions } } : {}),
+            ...(query.before ? { createdAt: { $lt: query.before } } : {}),
+        })
+            .sort({ createdAt: -1 })
+            .limit(query.limit)
+            .lean<ActivityDoc[]>();
+    }
+
     // Timeline: actions on the contact plus everything in their conversations.
     forContact(contactId: Types.ObjectId, threadIds: Types.ObjectId[], limit: number): Promise<ActivityDoc[]> {
         return this.models.Activity.find({ $or: [{ contactId }, { threadId: { $in: threadIds } }] })

@@ -20,9 +20,9 @@ export function Providers({ children }: { children: ReactNode }) {
     return (
         <ThemeProvider attribute="class" defaultTheme="system" enableSystem disableTransitionOnChange>
             <QueryClientProvider client={client}>
-                <TooltipProvider>
+                <TooltipProvider delay={350}>
                     {children}
-                    <Toaster position="bottom-right" />
+                    <Toaster position="bottom-left" closeButton />
                 </TooltipProvider>
             </QueryClientProvider>
         </ThemeProvider>

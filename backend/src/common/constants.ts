@@ -11,5 +11,7 @@ export const MIN_PASSWORD_LENGTH = 8;
 export const MAX_PASSWORD_LENGTH = 128;
 export const MAX_NAME_LENGTH = 80;
 export const MAX_SIGNATURE_LENGTH = 5000;
+export const MAX_SIGNATURES = 10;
+export const MAX_AVATAR_LENGTH = 60_000;
 
 export const SHUTDOWN_TIMEOUT_MS = 10_000;

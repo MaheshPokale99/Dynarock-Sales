@@ -2,6 +2,7 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, type KnowledgeInput, type SuggestionStatus } from "@/lib/api";
+import type { SuggestionSend } from "@/lib/api/endpoints";
 
 export const aiKeys = {
     status: ["ai", "status"] as const,
@@ -13,13 +14,24 @@ export const aiKeys = {
 
 export const useAiStatus = () => useQuery({ queryKey: aiKeys.status, queryFn: api.ai.status, staleTime: 5 * 60_000 });
 
-export const useSuggestions = (p: { status?: SuggestionStatus; threadId?: string }) =>
-    useQuery({ queryKey: aiKeys.list(p), queryFn: () => api.ai.suggestions(p), refetchInterval: 60_000 });
+export function useSuggestions(p: { status?: SuggestionStatus; threadId?: string }) {
+    const { data: ai } = useAiStatus();
+    return useQuery({
+        queryKey: aiKeys.list(p),
+        queryFn: () => api.ai.suggestions(p),
+        refetchInterval: ai?.enabled && p.status === "pending" && !p.threadId ? 60_000 : false,
+    });
+}
 
-export const useSuggestionCounts = () =>
-    useQuery({ queryKey: aiKeys.counts, queryFn: api.ai.counts, refetchInterval: 60_000 });
+export function useSuggestionCounts() {
+    const { data: ai } = useAiStatus();
+    return useQuery({
+        queryKey: aiKeys.counts,
+        queryFn: api.ai.counts,
+        refetchInterval: ai?.enabled ? 60_000 : false,
+    });
+}
 
-// Suggestions change threads and contacts too, so refresh them together.
 function useRefresh() {
     const qc = useQueryClient();
     return () => {
@@ -32,17 +44,7 @@ function useRefresh() {
 export function useSendSuggestion() {
     const refresh = useRefresh();
     return useMutation({
-        mutationFn: ({
-            id,
-            ...body
-        }: {
-            id: string;
-            to: string[];
-            cc: string[];
-            bcc: string[];
-            subject: string;
-            html: string;
-        }) => api.ai.send(id, body),
+        mutationFn: ({ id, ...body }: SuggestionSend & { id: string }) => api.ai.send(id, body),
         onSuccess: refresh,
     });
 }

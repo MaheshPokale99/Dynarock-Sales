@@ -2,23 +2,22 @@
 
 The Dynarock sales team's internal tool for emailing colleges and universities from the shared `sales@dynarock.in` mailbox. It tracks every email sent and received, sends follow-ups automatically when a client goes quiet, uses Gemini to write and answer emails, and shows the team's growth.
 
-The full design (MongoDB collections, API, screens, build plan) is in [docs/dynarock-sales-design.md](docs/dynarock-sales-design.md). Connecting the real mailbox: [docs/gmail-setup.md](docs/gmail-setup.md). Going live on `sales.dynarock.in`: [docs/deployment.md](docs/deployment.md).
+The full design (MongoDB collections, API, screens, build plan) is in [docs/dynarock-sales-design.md](docs/dynarock-sales-design.md). Connecting the real mailbox: [docs/gmail-setup.md](docs/gmail-setup.md). Going live on `sales.dynarock.in`: [docs/deployment.md](docs/deployment.md). What was audited, what changed and what is still open: [docs/product-checklist.md](docs/product-checklist.md).
 
 > The previous project (NIAT Admission Drop-Off Detective) is kept at the git tag `v1-admission-detective`.
 
-## Status
+## What it does
 
-| Phase | What | State |
-| --- | --- | --- |
-| 0 | Clean-up: Prisma/Postgres and NIAT code removed, MongoDB (Mongoose) added | Done |
-| 1 | Accounts: sign in, invitations, roles (admin / sales rep), Team and Settings pages, app shell | Done |
-| 2 | Gmail connection, sync, shared Inbox, Gmail-style Compose, replies, drafts, attachments | Done |
-| 3 | Contacts and colleges (auto-created and auto-linked from email), stage history, pipeline board | Done |
-| 4 | AI (Gemini): AI Write and Rewrite in Compose, reply labels and summaries, suggested replies in Approvals, Knowledge base | Done |
-| 5 | Automatic follow-ups (plans, AI-written steps, send window, daily limit, pause), schedule send, unsubscribe | Done |
-| 6 | Analytics dashboard: KPIs vs previous period, activity over time, pipeline, follow-up results, reply labels, AI drafts, team table | Done |
-| 7 | Templates with fill-in fields, mobile and clean-up polish, production build check, deployment guide | Done |
-| 8 | Mail sync, sound and desktop mail alerts, Electron desktop launcher | Done |
+| Area | What you can do |
+| --- | --- |
+| Inbox | Folders (needs reply, unread, starred, snoozed, awaiting reply, sent, drafts, closed), filters, bulk actions, keyboard shortcuts, reading pane with a client panel |
+| Compose | Several drafts at once, autosave and recovery, real email preview, templates, signatures, AI writing, attachments and pasted pictures, send later, undo send |
+| Follow-ups | Plans that send by themselves when a client goes quiet, a list of what is scheduled, held, sent or stopped |
+| Sales | Contacts, colleges and a pipeline board; notes, tags, reminders, CSV import and export, duplicate merging |
+| AI (Gemini) | Reply labels and summaries, drafted replies that wait in Approvals, a knowledge base the AI must stick to |
+| Dashboard | What needs attention today, and results compared with the previous period |
+| Settings | Profile, signatures, password and devices, appearance, reading and writing, notifications, Windows app; admins also get branding, mailbox, automation, AI, sending limits and an activity log |
+| Windows app | Tray, native notifications, window memory, offline page, zoom, optional automatic updates |
 
 ## Stack
 
@@ -67,17 +66,27 @@ Install dependencies in `backend` and `frontend`, then copy `backend/.env.exampl
 npm run desktop
 ```
 
-This starts local MongoDB if it is needed, the API, Next.js, and the Electron window. It serves the optimized Next.js build when one exists; otherwise it runs the development server. On Windows PowerShell, open the hosted app in Electron with `$env:DYNAROCK_APP_URL = "https://sales.dynarock.in"` before running `npm run desktop`; this skips the local services. **Settings → Mail notifications → Enable alerts** enables desktop alerts. Closing the Electron window keeps the app running in the system tray, where you can reopen it or choose **Quit**. While it is running, Electron shows native notifications with the operating system's notification sound, and mail is checked every 30 seconds; Gmail itself is fetched every 60 seconds. OS notification settings control whether sounds play. Quitting the app or shutting down the laptop stops local alerts. Bounce alerts use the AI classification and therefore require `GEMINI_API_KEY`.
+This starts local MongoDB if it is needed, the API, Next.js and the Electron window. It uses the optimized Next.js build when one exists, otherwise the development server. To open the hosted app instead and skip the local services, set `DYNAROCK_APP_URL` first, for example `$env:DYNAROCK_APP_URL = "https://sales.dynarock.in"` in PowerShell.
 
-To build the Windows installer, run `npm run desktop:package` from `frontend`. It creates a per-user installer under `frontend/release` that opens the hosted site at `https://sales.dynarock.in`; the computer needs internet access, and users sign in with their team account.
+- Closing the window keeps the app in the system tray. Reopen it there or choose **Quit**. Start with Windows, close to tray, zoom and updates are in **Settings → Windows app**.
+- Notifications are in **Settings → Notifications**: choose which events alert you, the sound and quiet hours. Windows' own notification settings still decide whether a pop-up appears. Alerts stop when the app is quit.
+- Without internet the app shows an offline page and reconnects by itself.
+
+To build the Windows installer, run `npm run desktop:package` in `frontend`. It writes a per-user installer to `frontend/release` that opens `https://sales.dynarock.in`. The installer isn't code signed unless you add a certificate, so Windows SmartScreen warns on first run. Signing and automatic updates are covered in [docs/deployment.md](docs/deployment.md#6-windows-app).
+
+| Variable | When | Meaning |
+| --- | --- | --- |
+| `DYNAROCK_APP_URL` | run | Address the window opens |
+| `DYNAROCK_USER_DATA` | run | Use a separate profile folder |
+| `DYNAROCK_UPDATE_URL` | build | Folder URL that holds `latest.yml` and the installers; turns on automatic updates |
 
 ### Try the Inbox without Google setup
 
-`npm run dev:fake-mail` in `backend` (instead of `npm run dev`) runs the API with an in-memory fake Gmail. Go to **Settings → Connect Gmail** (it connects instantly), then **Compose** an email to any address: about 8 seconds later the "client" replies and the conversation moves to **Needs reply**. Fake mail is lost when the API restarts.
+`npm run dev:fake-mail` in `backend` (instead of `npm run dev`) runs the API with an in-memory fake Gmail. Go to **Settings → Shared mailbox → Connect Gmail** (it connects instantly), then **Compose** an email to any address: about 8 seconds later the "client" replies and the conversation moves to **Needs reply**. Fake mail is lost when the API restarts.
 
 ### Connect the real sales@dynarock.in
 
-Follow [docs/gmail-setup.md](docs/gmail-setup.md): create the Google Cloud OAuth client, put `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` and `ENCRYPTION_KEY` in `backend/.env`, restart, then **Settings → Connect Gmail** as an admin.
+Follow [docs/gmail-setup.md](docs/gmail-setup.md): create the Google Cloud OAuth client, put `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` and `ENCRYPTION_KEY` in `backend/.env`, restart, then **Settings → Shared mailbox → Connect Gmail** as an admin.
 
 ## Commands
 
@@ -90,11 +99,14 @@ Follow [docs/gmail-setup.md](docs/gmail-setup.md): create the Google Cloud OAuth
 | `npm run dev:fake-mail` | API with a fake Gmail, for trying the Inbox |
 | `npm run check:ai` | Calls Gemini once with your key to confirm AI works |
 | `npm run build` / `start` | Compile to `dist/` and run it |
+| `npm run admin:reset-password` | Set a new password for an admin who is locked out |
 
 | In `frontend` | What it does |
 | --- | --- |
 | `npm run dev` | Web app |
-| `npm run lint` / `typecheck` / `build` | Code checks and production build |
+| `npm run lint` / `typecheck` / `format:check` / `build` | Code checks and production build |
+| `npm run desktop:package` | Windows installer in `frontend/release` |
+| `npm run desktop:package:dir` | Unpacked Windows app, quicker for a check |
 
 ## Configuration (`backend/.env`)
 
@@ -118,13 +130,20 @@ Follow [docs/gmail-setup.md](docs/gmail-setup.md): create the Google Cloud OAuth
 | `TRUST_PROXY` | `false` | Read the client IP from `X-Forwarded-For` behind a proxy (the last entry, added by your proxy) |
 | `USER_DAILY_SEND_LIMIT` / `MAILBOX_DAILY_SEND_LIMIT` | `200` / `1500` | Emails one person, and the whole mailbox, can send per day (India time) |
 | `AI_DAILY_CALL_LIMIT` | `1500` | AI calls per day for the whole team |
+| `EMAIL_LOGO_URL` / `EMAIL_BRAND_COLOR` / `EMAIL_DEMO_URL` | none / `#06294f` / none | Starting values for the email design |
+| `WORKER_MODE` / `CRON_SECRET` | `timers` / none | Run background work in the process, or on `POST /internal/tick` with the `X-Cron-Secret` header |
+| `LOG_LEVEL` / `LOG_FILE` | `info` / none | Logging |
 
-## API so far (`/api/v1`)
+The limits and email design values are only defaults. Once an admin saves **Settings → Sending limits** or **Company and branding**, the saved values are used instead.
+
+## API (`/api/v1`)
 
 | Method | Path | Who | Purpose |
 | --- | --- | --- | --- |
 | POST | `/auth/login` · `/auth/logout` | anyone | Sign in / out (session cookie) |
 | GET / PATCH | `/auth/me` | signed in | Current user; update name and signature |
+| PATCH | `/auth/preferences` | signed in | Appearance, signatures, notifications, sending habits |
+| GET / DELETE | `/auth/sessions` · `/auth/sessions/:id` | signed in | Signed-in devices; sign out one, or all the others |
 | POST | `/auth/change-password` | signed in | Also signs out other devices |
 | GET | `/auth/invites/:token` | anyone | Invite details for the accept page |
 | POST | `/auth/accept-invite` | anyone | Set a password and sign in |
@@ -136,13 +155,20 @@ Follow [docs/gmail-setup.md](docs/gmail-setup.md): create the Google Cloud OAuth
 | GET | `/mailbox/oauth/callback` | Google | OAuth redirect (signed state) |
 | POST | `/mailbox/sync` | signed in | Fetch new mail now |
 | GET | `/threads?folder=&q=&sentBy=&before=` · `/threads/counts` | signed in | Inbox list and counts |
-| GET / PATCH | `/threads/:id` | signed in | Conversation with messages; mark read/unread, close/reopen |
+| GET / PATCH | `/threads/:id` | signed in | Conversation with messages; read, star, pin, snooze, close, owner |
+| POST | `/threads/bulk` | signed in | The same changes for several conversations |
+| POST | `/emails/preview` | signed in | The exact email that would be sent, without sending it |
 | POST | `/emails/send` | signed in | New email, reply, reply all or forward (with attachments) |
 | GET | `/messages/:id/attachments/:index` | signed in | Download an attachment |
 | GET | `/recipients?q=` | signed in | Address suggestions for Compose |
 | GET / POST / PATCH / DELETE | `/drafts` | signed in (own only) | Compose autosave |
 | POST / GET | `/files` · `/files/:id` | signed in | Upload / download Compose attachments (20 MB) |
 | GET / POST | `/contacts?q=&stage=&status=&organizationId=&ownerId=&page=` | signed in | List / add contacts |
+| GET | `/contacts/tags` · `/contacts/duplicates` | signed in | Tags in use; likely duplicates |
+| POST | `/contacts/import` · `/contacts/bulk` · `/contacts/:id/notes` | signed in | Import rows, change several contacts, add a note |
+| GET / POST / DELETE | `/contacts/export` · `/contacts/merge` · `/contacts/:id` | admin | CSV export, merge duplicates, delete |
+| GET / POST / PATCH / DELETE | `/reminders` | signed in (own) | Personal reminders on a contact or conversation |
+| GET | `/search?q=` | signed in | Contacts, colleges, conversations and templates together |
 | GET / PATCH | `/contacts/:id` | signed in | Contact with conversations and timeline; edit, change stage (Lost needs a reason), owner, status |
 | GET | `/pipeline?q=&ownerId=` | signed in | Contacts grouped by stage |
 | GET / POST | `/organizations?q=&type=` | signed in | List / add colleges (adding a domain links matching contacts) |
@@ -159,12 +185,18 @@ Follow [docs/gmail-setup.md](docs/gmail-setup.md): create the Google Cloud OAuth
 | POST / GET | `/threads/:id/enroll` · `/threads/:id/automation` | signed in | Start follow-ups on a conversation; its plan and scheduled emails |
 | POST | `/enrollments/:id/stop` · `/pause` · `/resume` | signed in | Control a running plan |
 | GET | `/scheduled-emails?status=&kind=&threadId=` · `/scheduled-emails/counts` | signed in | Scheduled, sent and stopped emails |
-| PATCH / POST | `/scheduled-emails/:id` · `/cancel` · `/send-now` · `/regenerate` · `/approve` | scheduler or admin | Edit, cancel, send now, rewrite with AI, approve a held AI follow-up |
+| PATCH / POST | `/scheduled-emails/:id` · `/cancel` · `/dispatch` · `/send-now` · `/regenerate` · `/approve` | scheduler or admin | Edit, cancel, send now, rewrite with AI, approve a held AI follow-up |
 | GET / POST | `/u/:token` (outside `/api`) | public | Unsubscribe page and one-click unsubscribe |
+| GET / PATCH | `/workspace` | read: signed in, write: admin | Company details, email design, limits, AI settings |
+| PUT / POST | `/workspace/logo` · `/workspace/preview` | admin | Upload the email logo; preview the email design |
+| GET | `/activities` | admin | Activity log |
+| GET | `/analytics/today` | signed in | What needs attention now |
 | GET | `/analytics/dashboard?days=7\|30\|90` | signed in | Everything the dashboard shows, with the previous period for comparison |
 | GET / POST / PATCH / DELETE | `/templates` | signed in (edit: own or admin) | Saved emails |
+| POST | `/templates/starters` | admin | Add the starter templates |
 | POST | `/templates/:id/render` | signed in | Template filled in for the first recipient (`{{contact.firstName}}`, `{{organization.name}}`, `{{sender.name}}` …) |
-| GET | `/health` · `/healthz` · `/readyz` | — | Status and probes |
+| GET | `/health` | signed in | Version and status |
+| GET | `/healthz` · `/readyz` · `/brand/logo/:version` (outside `/api`) | public | Probes; the logo used in emails |
 
 How contacts work: every email sent or received creates the contact if needed and links them to the college with the same email domain (never for gmail.com and other personal providers). Stages move forward on their own, New → Contacted when we email, → Replied when they answer, and never backwards. Unsubscribed, bounced and do-not-contact people can't be emailed.
 
@@ -183,7 +215,8 @@ backend/src/
   database/                            Mongoose connection and model registry
   common/                              errors, http helpers, logger, middleware, utils
   modules/<name>/                      model, repository, service, controller, routes, schema
-    auth/  users/  activities/  mailbox/  mail/  drafts/  files/  locks/  contacts/  organizations/  knowledge/  templates/  ai/  automation/  analytics/  system/
+    auth/  users/  activities/  mailbox/  mail/  drafts/  files/  locks/  contacts/  organizations/  knowledge/  templates/  reminders/
+    search/  workspace/  ai/  automation/  analytics/  system/
   integrations/gmail/                  OAuth, REST client, MIME build/parse
   integrations/gemini/                 Gemini client (JSON output)
   workers/                             Gmail sync and the follow-up sender
@@ -192,5 +225,7 @@ frontend/src/
   app/(app)/                           signed-in pages inside the sidebar shell
   features/                            auth, team, settings, inbox, compose, contacts, organizations, pipeline, approvals, knowledge, followups, dashboard, templates
   components/ui/                       shadcn components
+  app/globals.css                      colours, type and spacing tokens for light and dark
   hooks/  lib/api/  config/
+frontend/electron/                     Windows app: main process, preload bridge, updates, installer config
 ```

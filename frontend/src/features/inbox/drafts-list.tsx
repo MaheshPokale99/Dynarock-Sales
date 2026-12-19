@@ -1,25 +1,41 @@
 "use client";
 
-import { FilePen, Trash2 } from "lucide-react";
+import { FilePen, Paperclip, Trash2 } from "lucide-react";
 import { toast } from "sonner";
+import { IconButton } from "@/components/common/icon-button";
 import { EmptyState, ErrorState } from "@/components/common/page-header";
-import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useDeleteDraft, useDrafts } from "@/hooks/use-mail";
-import { errorMessage } from "@/lib/api";
-import { listTime } from "@/lib/mail-format";
+import { api, errorMessage, type Draft } from "@/lib/api";
+import { listTime, plainText } from "@/lib/mail-format";
+import { stripLegacySignature } from "@/lib/signature";
 import { useCompose } from "../compose/compose-provider";
-
-const plain = (html: string) =>
-    html
-        .replace(/<[^>]+>/g, " ")
-        .replace(/\s+/g, " ")
-        .trim();
+import { initFromDraft } from "../compose/compose-types";
 
 export function DraftsList() {
     const drafts = useDrafts();
     const remove = useDeleteDraft();
     const compose = useCompose();
+
+    const discard = (d: Draft) =>
+        remove.mutate(d.id, {
+            onSuccess: () =>
+                toast.success("Draft deleted", {
+                    action: {
+                        label: "Undo",
+                        onClick: () => {
+                            const body: Partial<Draft> = { ...d };
+                            delete body.id;
+                            delete body.updatedAt;
+                            void api.drafts
+                                .create(body)
+                                .then(() => drafts.refetch())
+                                .catch((e: unknown) => toast.error(errorMessage(e)));
+                        },
+                    },
+                }),
+            onError: (e) => toast.error(errorMessage(e)),
+        });
 
     if (drafts.isError)
         return (
@@ -29,61 +45,60 @@ export function DraftsList() {
         );
     if (drafts.isPending)
         return (
-            <div className="p-4">
-                <Skeleton className="h-24 rounded-xl" />
+            <div className="space-y-2 p-3" role="status" aria-label="Loading drafts">
+                <Skeleton className="h-12" />
+                <Skeleton className="h-12" />
             </div>
         );
     if (drafts.data.length === 0) {
         return (
-            <div className="p-4">
-                <EmptyState
-                    icon={FilePen}
-                    title="No drafts"
-                    description="Unsent emails are saved here automatically."
-                />
-            </div>
+            <EmptyState
+                bordered={false}
+                icon={FilePen}
+                title="No drafts"
+                description="Unsent emails are saved here automatically."
+            />
         );
     }
 
     return (
         <ul aria-label="Drafts">
             {drafts.data.map((d) => (
-                <li key={d.id} className="group flex items-start gap-2 border-b px-4 py-3 hover:bg-muted/60">
+                <li key={d.id} className="flex items-center gap-2 border-b pr-2 hover:bg-muted/60">
                     <button
                         type="button"
-                        className="min-w-0 flex-1 text-left"
-                        onClick={() =>
-                            compose.open({
-                                mode: d.mode,
-                                threadId: d.threadId ?? undefined,
-                                to: d.to,
-                                cc: d.cc,
-                                bcc: d.bcc,
-                                subject: d.subject,
-                                bodyHtml: d.html,
-                                attachments: d.attachments,
-                                draftId: d.id,
-                            })
-                        }
+                        className="min-w-0 flex-1 px-4 py-[var(--row-py)] text-left"
+                        onClick={() => compose.open(initFromDraft(d))}
                     >
-                        <div className="flex items-baseline gap-2">
-                            <span className="truncate text-sm font-medium text-destructive">Draft</span>
-                            <span className="truncate text-sm">{d.to.join(", ") || "(no recipients)"}</span>
-                            <time className="ml-auto shrink-0 text-xs text-muted-foreground">
+                        <div className="flex items-baseline gap-2 text-sm">
+                            <span className="min-w-0 truncate">
+                                {d.to.join(", ") || <span className="text-muted-foreground">No recipients yet</span>}
+                            </span>
+                            {d.mode !== "new" && (
+                                <span className="shrink-0 text-xs text-muted-foreground">
+                                    {d.mode === "forward" ? "Forward" : "Reply"}
+                                </span>
+                            )}
+                            <time className="ml-auto shrink-0 text-xs text-muted-foreground" dateTime={d.updatedAt}>
                                 {listTime(d.updatedAt)}
                             </time>
                         </div>
-                        <div className="truncate text-sm">{d.subject || "(no subject)"}</div>
-                        <p className="truncate text-xs text-muted-foreground">{plain(d.html) || "Empty"}</p>
+                        <div className="flex items-center gap-1.5 text-sm">
+                            <span className="min-w-0 truncate">{d.subject || "(no subject)"}</span>
+                            {d.attachments.length > 0 && (
+                                <Paperclip
+                                    className="size-3.5 shrink-0 text-muted-foreground"
+                                    aria-label="Has attachments"
+                                />
+                            )}
+                        </div>
+                        <p className="truncate text-xs text-muted-foreground">
+                            {plainText(stripLegacySignature(d.html)) || "Empty"}
+                        </p>
                     </button>
-                    <Button
-                        variant="ghost"
-                        size="icon-sm"
-                        aria-label="Delete draft"
-                        onClick={() => remove.mutate(d.id, { onSuccess: () => toast.success("Draft deleted") })}
-                    >
+                    <IconButton label="Delete draft" onClick={() => discard(d)} disabled={remove.isPending}>
                         <Trash2 aria-hidden />
-                    </Button>
+                    </IconButton>
                 </li>
             ))}
         </ul>

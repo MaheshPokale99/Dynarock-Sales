@@ -31,6 +31,7 @@ export interface ParsedAttachment {
     mimeType: string;
     size: number;
     gmailAttachmentId: string;
+    contentId?: string;
 }
 
 export interface ParsedMessage {
@@ -52,6 +53,7 @@ export interface ParsedMessage {
     attachments: ParsedAttachment[];
     isAutoReply: boolean;
     authResult: AuthResult;
+    failedRecipients: string[];
 }
 
 export type AuthResult = "pass" | "fail" | "unknown";
@@ -83,12 +85,24 @@ export const decodeEntities = (s: string) =>
 
 export const textToHtml = (text: string) => `<div>${escapeHtml(text).replace(/\r?\n/g, "<br>")}</div>`;
 
+const linkText = (_match: string, href: string, label: string) => {
+    const text = label.replace(/<[^>]+>/g, "").trim();
+    const url = href.replace(/^mailto:/i, "").trim();
+    if (!text) return "";
+    return /^(https?:|mailto:)/i.test(href) && !text.includes(url) && !url.includes(text) ? `${text} (${url})` : text;
+};
+
 export function htmlToText(html: string): string {
     return html
-        .replace(/<(style|script)[\s\S]*?<\/\1>/gi, "")
+        .replace(/<!--[\s\S]*?-->/g, "")
+        .replace(/<(style|script|head|title)\b[\s\S]*?<\/\1>/gi, "")
+        .replace(/<a\b[^>]*?href="([^"]*)"[^>]*>([\s\S]*?)<\/a>/gi, linkText)
+        .replace(/<hr[^>]*>/gi, "\n----\n")
         .replace(/<br\s*\/?>/gi, "\n")
-        .replace(/<\/(p|div|li|h[1-6]|tr|blockquote)>/gi, "\n")
-        .replace(/<li[^>]*>/gi, "• ")
+        .replace(/<\/(td|th)>\s*<(td|th)\b/gi, "</$1>  <$2")
+        .replace(/<\/(p|h[1-6]|blockquote|ul|ol)>/gi, "\n\n")
+        .replace(/<\/(div|li|tr)>/gi, "\n")
+        .replace(/<li[^>]*>\s*(<p[^>]*>)?/gi, "• ")
         .replace(/<[^>]+>/g, "")
         .replace(/&nbsp;/g, " ")
         .replace(/&lt;/g, "<")
@@ -96,6 +110,7 @@ export function htmlToText(html: string): string {
         .replace(/&quot;/g, '"')
         .replace(/&#39;/g, "'")
         .replace(/&amp;/g, "&")
+        .replace(/[ \t]+\n/g, "\n")
         .replace(/\n{3,}/g, "\n\n")
         .trim();
 }
@@ -158,6 +173,19 @@ function walk(part: GmailPart, visit: (p: GmailPart) => void) {
     for (const child of part.parts ?? []) walk(child, visit);
 }
 
+const BOUNCE_SENDER = /^(mailer-daemon|postmaster)@/i;
+
+function failedRecipients(payload: GmailPart, from: string, subject: string, text: string): string[] {
+    if (!BOUNCE_SENDER.test(from) || /delay/i.test(subject)) return [];
+    const listed = header(payload, "x-failed-recipients")?.match(/[^\s,;<>]+@[^\s,;<>]+/g) ?? [];
+    const reported = [
+        ...text.matchAll(
+            /(?:final-recipient:\s*rfc822;|message wasn't delivered to|delivered to)\s*<?([^\s<>;,]+@[^\s<>;,]+)/gi,
+        ),
+    ].map((m) => m[1]!.replace(/[.)]+$/, ""));
+    return [...new Set([...listed, ...reported].map((e) => e.toLowerCase()))];
+}
+
 const messageIds = (value: string | undefined) => value?.match(/<[^>]+>/g) ?? [];
 
 export function parseGmailMessage(message: GmailMessage): ParsedMessage {
@@ -168,6 +196,7 @@ export function parseGmailMessage(message: GmailMessage): ParsedMessage {
 
     walk(payload, (part) => {
         const disposition = header(part, "content-disposition") ?? "";
+        const contentId = header(part, "content-id")?.replace(/^<|>$/g, "");
         const isAttachment = Boolean(part.filename) || /attachment/i.test(disposition);
         if (isAttachment && part.body?.attachmentId) {
             attachments.push({
@@ -175,6 +204,7 @@ export function parseGmailMessage(message: GmailMessage): ParsedMessage {
                 mimeType: part.mimeType,
                 size: part.body.size ?? 0,
                 gmailAttachmentId: part.body.attachmentId,
+                ...(contentId ? { contentId } : {}),
             });
         } else if (!isAttachment && part.mimeType === "text/html" && !html) {
             html = decodeBody(part);
@@ -187,6 +217,8 @@ export function parseGmailMessage(message: GmailMessage): ParsedMessage {
     if (!text && html) text = htmlToText(html);
 
     const autoSubmitted = header(payload, "auto-submitted");
+    const from = parseAddresses(header(payload, "from"))[0] ?? { email: "unknown", name: "" };
+    const subject = header(payload, "subject") ?? "";
     return {
         gmailMessageId: message.id,
         gmailThreadId: message.threadId,
@@ -194,11 +226,11 @@ export function parseGmailMessage(message: GmailMessage): ParsedMessage {
         rfcMessageId: messageIds(header(payload, "message-id"))[0] ?? `<${message.id}@gmail>`,
         inReplyTo: messageIds(header(payload, "in-reply-to"))[0] ?? null,
         references: messageIds(header(payload, "references")),
-        from: parseAddresses(header(payload, "from"))[0] ?? { email: "unknown", name: "" },
+        from,
         to: parseAddresses(header(payload, "to")),
         cc: parseAddresses(header(payload, "cc")),
         bcc: parseAddresses(header(payload, "bcc")),
-        subject: header(payload, "subject") ?? "",
+        subject,
         html,
         text,
         snippet: message.snippet ? decodeEntities(message.snippet) : text.slice(0, 200),
@@ -208,5 +240,6 @@ export function parseGmailMessage(message: GmailMessage): ParsedMessage {
             (Boolean(autoSubmitted) && autoSubmitted !== "no") ||
             Boolean(header(payload, "x-autoreply") ?? header(payload, "x-autorespond")),
         authResult: parseAuthResult(header(payload, "authentication-results")),
+        failedRecipients: failedRecipients(payload, from.email, subject, text),
     };
 }

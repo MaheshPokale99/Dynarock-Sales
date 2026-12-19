@@ -1,149 +1,178 @@
 "use client";
 
-import { ArrowLeft, Globe, MapPin, Users } from "lucide-react";
+import { ArrowLeft, ExternalLink, Pencil, PenSquare, UserPlus, Users } from "lucide-react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import { toast } from "sonner";
+import { IconButton } from "@/components/common/icon-button";
 import { EmptyState, ErrorState, PageSkeleton } from "@/components/common/page-header";
 import { StageBadge } from "@/components/common/stage-badge";
+import { UserAvatar } from "@/components/common/user-avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
-import { Spinner } from "@/components/ui/spinner";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { useOrganization, useUpdateOrganization } from "@/hooks/use-contacts";
+import { useOrganization } from "@/hooks/use-contacts";
 import { errorMessage, type Organization } from "@/lib/api";
 import { CONTACT_ROLE_LABELS, ORG_TYPE_LABELS } from "@/lib/labels";
+import { fullTime } from "@/lib/mail-format";
+import { useCompose } from "../compose/compose-provider";
 import { ContactDialog } from "../contacts/contact-dialog";
 import { ConversationList } from "../contacts/conversation-list";
-import { OrganizationFields, useOrganizationForm } from "./organization-form";
+import { OrganizationDialog } from "./organization-form";
 
 export function OrganizationDetailPage() {
     const { id } = useParams<{ id: string }>();
     const query = useOrganization(id);
-
+    const compose = useCompose();
     if (query.isError) return <ErrorState message={errorMessage(query.error)} onRetry={() => void query.refetch()} />;
     if (query.isPending) return <PageSkeleton />;
     const { organization: org, contacts, threads } = query.data;
+    const reachable = contacts.filter((c) => c.status === "active");
 
     return (
-        <div className="space-y-6">
-            <Button
-                variant="ghost"
-                size="sm"
-                nativeButton={false}
-                render={<Link href="/organizations" />}
-                className="-ml-2"
-            >
-                <ArrowLeft data-icon="inline-start" />
-                Colleges
-            </Button>
-            <div className="flex flex-wrap items-start justify-between gap-4">
-                <div className="min-w-0 flex-1">
-                    <h1 className="font-heading text-xl font-semibold tracking-tight wrap-anywhere sm:text-2xl">
-                        {org.name}
-                    </h1>
-                    <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted-foreground">
-                        <Badge variant="outline">{ORG_TYPE_LABELS[org.type]}</Badge>
-                        {(org.city || org.state) && (
-                            <span className="inline-flex items-center gap-1.5">
-                                <MapPin className="size-3.5" aria-hidden />
-                                {[org.city, org.state].filter(Boolean).join(", ")}
-                            </span>
-                        )}
-                        {org.domain && (
-                            <span className="inline-flex items-center gap-1.5">
-                                <Globe className="size-3.5" aria-hidden />@{org.domain}
-                            </span>
-                        )}
-                        {org.studentCount !== null && <span>{org.studentCount.toLocaleString("en-IN")} students</span>}
-                    </div>
+        <div className="space-y-4">
+            <div className="flex flex-wrap items-center gap-3">
+                <IconButton
+                    label="All colleges"
+                    nativeButton={false}
+                    render={<Link href="/organizations" />}
+                    className="-ml-2"
+                >
+                    <ArrowLeft aria-hidden />
+                </IconButton>
+                <div className="min-w-0 flex-1 basis-60">
+                    <h1 className="truncate font-heading text-xl font-semibold tracking-tight">{org.name}</h1>
+                    <p className="truncate text-sm text-muted-foreground">
+                        {[ORG_TYPE_LABELS[org.type], [org.city, org.state].filter(Boolean).join(", ")]
+                            .filter(Boolean)
+                            .join(" · ")}
+                    </p>
                 </div>
-                <ContactDialog organizationId={org.id} />
+                <div className="flex flex-wrap gap-2">
+                    <ContactDialog organization={{ id: org.id, name: org.name }} trigger={<Button variant="outline" />}>
+                        <UserPlus data-icon="inline-start" />
+                        Add contact
+                    </ContactDialog>
+                    <Button
+                        disabled={reachable.length === 0}
+                        onClick={() => compose.open({ to: reachable.slice(0, 1).map((c) => c.email) })}
+                    >
+                        <PenSquare data-icon="inline-start" />
+                        Email
+                    </Button>
+                </div>
             </div>
 
-            <Tabs defaultValue="people">
-                <TabsList>
-                    <TabsTrigger value="people">People ({contacts.length})</TabsTrigger>
-                    <TabsTrigger value="conversations">Conversations ({threads.length})</TabsTrigger>
-                    <TabsTrigger value="details">Details</TabsTrigger>
-                </TabsList>
-                <TabsContent value="people" className="pt-4">
-                    {contacts.length === 0 ? (
-                        <EmptyState
-                            icon={Users}
-                            title="No people yet"
-                            description="Add the principal, IT head or anyone else you talk to here."
-                        />
-                    ) : (
-                        <ul className="divide-y rounded-xl border">
-                            {contacts.map((c) => (
-                                <li key={c.id}>
-                                    <Link
-                                        href={`/contacts/${c.id}`}
-                                        className="flex items-center gap-3 px-4 py-3 hover:bg-muted/60"
-                                    >
-                                        <div className="min-w-0 flex-1">
-                                            <div className="truncate text-sm font-medium">{c.name || c.email}</div>
-                                            <div className="truncate text-xs text-muted-foreground">
-                                                {[
-                                                    c.designation ||
-                                                        (c.role !== "other" ? CONTACT_ROLE_LABELS[c.role] : ""),
-                                                    c.email,
-                                                ]
-                                                    .filter(Boolean)
-                                                    .join(" · ")}
+            <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_19rem]">
+                <Tabs defaultValue="people" className="min-w-0 max-lg:order-2">
+                    <TabsList>
+                        <TabsTrigger value="people">People ({contacts.length})</TabsTrigger>
+                        <TabsTrigger value="conversations">Conversations ({threads.length})</TabsTrigger>
+                    </TabsList>
+                    <TabsContent value="people" className="pt-2">
+                        {contacts.length === 0 ? (
+                            <EmptyState
+                                icon={Users}
+                                title="No people yet"
+                                description="Add the principal, IT head or anyone else you talk to here."
+                            />
+                        ) : (
+                            <ul className="divide-y overflow-hidden rounded-lg border bg-card">
+                                {contacts.map((c) => (
+                                    <li key={c.id}>
+                                        <Link
+                                            href={`/contacts/${c.id}`}
+                                            className="flex items-center gap-3 px-4 py-[var(--row-py)] hover:bg-muted/60"
+                                        >
+                                            <UserAvatar name={c.name || c.email} className="size-7" />
+                                            <div className="min-w-0 flex-1">
+                                                <div className="truncate text-sm font-medium">{c.name || c.email}</div>
+                                                <div className="truncate text-xs text-muted-foreground">
+                                                    {[
+                                                        c.designation ||
+                                                            (c.role !== "other" ? CONTACT_ROLE_LABELS[c.role] : ""),
+                                                        c.email,
+                                                    ]
+                                                        .filter(Boolean)
+                                                        .join(" · ")}
+                                                </div>
                                             </div>
-                                        </div>
-                                        <StageBadge stage={c.stage} />
-                                    </Link>
-                                </li>
-                            ))}
-                        </ul>
-                    )}
-                </TabsContent>
-                <TabsContent value="conversations" className="pt-4">
-                    <ConversationList threads={threads} emptyText="Emails with people at this college show up here." />
-                </TabsContent>
-                <TabsContent value="details" className="pt-4">
-                    <DetailsCard key={org.updatedAt} org={org} />
-                </TabsContent>
-            </Tabs>
+                                            <StageBadge stage={c.stage} />
+                                        </Link>
+                                    </li>
+                                ))}
+                            </ul>
+                        )}
+                    </TabsContent>
+                    <TabsContent value="conversations" className="pt-2">
+                        <ConversationList
+                            threads={threads}
+                            emptyText="Emails with people at this college show up here."
+                        />
+                    </TabsContent>
+                </Tabs>
+                <Details org={org} />
+            </div>
         </div>
     );
 }
 
-function DetailsCard({ org }: { org: Organization }) {
-    const state = useOrganizationForm(org);
-    const update = useUpdateOrganization();
+function Details({ org }: { org: Organization }) {
+    const website = /^https?:\/\//i.test(org.website) ? org.website : org.website ? `https://${org.website}` : "";
+    const rows: [string, React.ReactNode][] = [
+        ["Email domain", org.domain],
+        [
+            "Website",
+            website && (
+                <a
+                    href={website}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center gap-1 text-info hover:underline"
+                >
+                    {org.website.replace(/^https?:\/\/(www\.)?/, "").replace(/\/$/, "")}
+                    <ExternalLink className="size-3" aria-hidden />
+                </a>
+            ),
+        ],
+        ["Students", org.studentCount?.toLocaleString("en-IN")],
+        ["Uses today", org.currentSystems],
+        ["Last emailed", org.lastContactedAt ? fullTime(org.lastContactedAt) : "Never"],
+    ];
     return (
-        <Card className="max-w-3xl">
-            <form
-                className="contents"
-                onSubmit={(e) => {
-                    e.preventDefault();
-                    update.mutate(
-                        { id: org.id, ...state.value() },
-                        {
-                            onSuccess: () => toast.success("College saved"),
-                            onError: (err) => toast.error(errorMessage(err)),
-                        },
-                    );
-                }}
-            >
-                <CardHeader>
-                    <CardTitle>Details</CardTitle>
-                </CardHeader>
-                <CardContent className="pt-6">
-                    <OrganizationFields state={state} full />
-                </CardContent>
-                <CardFooter className="justify-end pt-6">
-                    <Button type="submit" disabled={update.isPending || !state.form.name.trim()}>
-                        {update.isPending && <Spinner data-icon="inline-start" />}
-                        Save
-                    </Button>
-                </CardFooter>
-            </form>
-        </Card>
+        <aside className="rounded-lg border bg-card" aria-label="College details">
+            <header className="flex items-center justify-between border-b py-1.5 pr-2 pl-4">
+                <h2 className="text-sm font-semibold">Details</h2>
+                <OrganizationDialog
+                    organization={org}
+                    trigger={<Button variant="ghost" size="icon-sm" aria-label="Edit college" />}
+                >
+                    <Pencil aria-hidden />
+                </OrganizationDialog>
+            </header>
+            <div className="space-y-3 p-4">
+                <dl className="space-y-2 text-sm">
+                    {rows
+                        .filter(([, value]) => value)
+                        .map(([label, value]) => (
+                            <div key={label}>
+                                <dt className="text-xs text-muted-foreground">{label}</dt>
+                                <dd className="wrap-anywhere">{value}</dd>
+                            </div>
+                        ))}
+                </dl>
+                {org.tags.length > 0 && (
+                    <div className="flex flex-wrap gap-1">
+                        {org.tags.map((t) => (
+                            <Badge key={t} variant="secondary">
+                                {t}
+                            </Badge>
+                        ))}
+                    </div>
+                )}
+                {org.notes && (
+                    <p className="rounded-md bg-muted/60 px-2.5 py-2 text-sm whitespace-pre-wrap">{org.notes}</p>
+                )}
+            </div>
+        </aside>
     );
 }

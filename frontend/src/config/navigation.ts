@@ -1,5 +1,6 @@
 import {
     BookOpen,
+    Building2,
     CalendarClock,
     ChartLine,
     FileText,
@@ -9,7 +10,6 @@ import {
     Sparkles,
     Users,
     UsersRound,
-    Building2,
     type LucideIcon,
 } from "lucide-react";
 
@@ -17,6 +17,7 @@ export interface NavItem {
     href: string;
     label: string;
     icon: LucideIcon;
+    shortcut?: string;
     adminOnly?: boolean;
 }
 
@@ -26,49 +27,37 @@ export interface NavSection {
 }
 
 export const APP_NAME = "Dynarock Sales";
-export const APP_TAGLINE = "sales@dynarock.in";
 
 export const NAV_SECTIONS: readonly NavSection[] = [
     {
+        label: "Email",
+        items: [
+            { href: "/inbox", label: "Inbox", icon: Inbox, shortcut: "g i" },
+            { href: "/approvals", label: "Approvals", icon: Sparkles, shortcut: "g a" },
+            { href: "/follow-ups", label: "Follow-ups", icon: CalendarClock, shortcut: "g f" },
+        ],
+    },
+    {
         label: "Sales",
         items: [
-            {
-                href: "/inbox",
-                label: "Inbox",
-                icon: Inbox,
-            },
-            {
-                href: "/approvals",
-                label: "Approvals",
-                icon: Sparkles,
-            },
-            {
-                href: "/follow-ups",
-                label: "Follow-ups",
-                icon: CalendarClock,
-            },
-            { href: "/contacts", label: "Contacts", icon: UsersRound },
-            { href: "/organizations", label: "Colleges", icon: Building2 },
-            { href: "/pipeline", label: "Pipeline", icon: Kanban },
-            { href: "/dashboard", label: "Dashboard", icon: ChartLine },
+            { href: "/contacts", label: "Contacts", icon: UsersRound, shortcut: "g c" },
+            { href: "/organizations", label: "Colleges", icon: Building2, shortcut: "g o" },
+            { href: "/pipeline", label: "Pipeline", icon: Kanban, shortcut: "g p" },
+            { href: "/dashboard", label: "Dashboard", icon: ChartLine, shortcut: "g d" },
         ],
     },
     {
         label: "Library",
         items: [
-            { href: "/templates", label: "Templates", icon: FileText },
-            {
-                href: "/knowledge",
-                label: "Knowledge",
-                icon: BookOpen,
-            },
+            { href: "/templates", label: "Templates", icon: FileText, shortcut: "g t" },
+            { href: "/knowledge", label: "Knowledge", icon: BookOpen, shortcut: "g k" },
         ],
     },
     {
         label: "Workspace",
         items: [
             { href: "/team", label: "Team", icon: Users, adminOnly: true },
-            { href: "/settings", label: "Settings", icon: Settings },
+            { href: "/settings", label: "Settings", icon: Settings, shortcut: "g s" },
         ],
     },
 ];

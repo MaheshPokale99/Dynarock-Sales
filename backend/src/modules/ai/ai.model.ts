@@ -15,7 +15,7 @@ export const INTENTS = [
 ] as const;
 export type Intent = (typeof INTENTS)[number];
 
-export const SUGGESTION_STATUSES = ["pending", "sent", "rejected", "superseded"] as const;
+export const SUGGESTION_STATUSES = ["pending", "sending", "sent", "rejected", "superseded"] as const;
 export type SuggestionStatus = (typeof SUGGESTION_STATUSES)[number];
 
 // AI reply drafts waiting for a person to approve.

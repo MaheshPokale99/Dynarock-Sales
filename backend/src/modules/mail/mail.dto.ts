@@ -1,7 +1,7 @@
-import { decodeEntities } from "../../integrations/gmail/mime.js";
+import { decodeEntities, type Address } from "../../integrations/gmail/mime.js";
 import type { MessageDoc, ThreadDoc } from "./mail.model.js";
 
-export const toThreadDto = (t: ThreadDoc) => ({
+export const toThreadDto = (t: ThreadDoc, userId?: string) => ({
     id: t._id.toHexString(),
     subject: t.subject,
     participants: t.participants,
@@ -20,6 +20,9 @@ export const toThreadDto = (t: ThreadDoc) => ({
     organizationId: t.organizationId?.toHexString() ?? null,
     latestIntent: t.latestIntent ?? null,
     aiSummary: t.aiSummary ?? "",
+    starred: userId ? (t.starredBy ?? []).some((id) => id.toHexString() === userId) : false,
+    pinned: t.pinned ?? false,
+    snoozedUntil: t.snoozedUntil && t.snoozedUntil > new Date() ? t.snoozedUntil : null,
     updatedAt: t.updatedAt,
 });
 
@@ -33,7 +36,13 @@ export const toMessageDto = (m: MessageDoc) => ({
     subject: m.subject,
     html: m.html,
     snippet: decodeEntities(m.snippet),
-    attachments: m.attachments.map((a, index) => ({ index, filename: a.filename, mimeType: a.mimeType, size: a.size })),
+    attachments: m.attachments.map((a, index) => ({
+        index,
+        filename: a.filename,
+        mimeType: a.mimeType,
+        size: a.size,
+        contentId: a.contentId ?? null,
+    })),
     sentAt: m.sentAt,
     sentByUserId: m.sentByUserId?.toHexString() ?? null,
     origin: m.origin,
@@ -42,3 +51,22 @@ export const toMessageDto = (m: MessageDoc) => ({
 });
 
 export type ThreadDto = ReturnType<typeof toThreadDto>;
+export type MessageDto = ReturnType<typeof toMessageDto>;
+
+const unnamed = (a: Address) => !a.name.trim() || a.name.toLowerCase() === a.email.split("@")[0];
+
+export const unnamedEmails = (people: Address[]) => people.filter(unnamed).map((a) => a.email);
+
+export const withNames = (people: Address[], names: Map<string, string>): Address[] =>
+    people.map((a) => (unnamed(a) ? { email: a.email, name: names.get(a.email) ?? a.name } : a));
+
+export const nameThreads = (threads: ThreadDto[], names: Map<string, string>): ThreadDto[] =>
+    threads.map((t) => ({ ...t, participants: withNames(t.participants, names) }));
+
+export const nameMessages = (messages: MessageDto[], names: Map<string, string>): MessageDto[] =>
+    messages.map((m) => ({
+        ...m,
+        from: withNames([m.from], names)[0]!,
+        to: withNames(m.to, names),
+        cc: withNames(m.cc, names),
+    }));

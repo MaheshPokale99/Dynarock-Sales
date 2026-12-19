@@ -2,10 +2,12 @@ import type { Connection } from "mongoose";
 import {
     enrollmentSchema,
     scheduledEmailSchema,
+    sendReceiptSchema,
     sequenceSchema,
     settingsSchema,
     type EnrollmentDoc,
     type ScheduledEmailDoc,
+    type SendReceiptDoc,
     type SequenceDoc,
     type SettingsDoc,
 } from "../modules/automation/automation.model.js";
@@ -20,6 +22,8 @@ import { draftSchema, type DraftDoc } from "../modules/drafts/draft.model.js";
 import { lockSchema, type LockDoc } from "../modules/locks/locks.js";
 import { messageSchema, threadSchema, type MessageDoc, type ThreadDoc } from "../modules/mail/mail.model.js";
 import { mailboxSchema, type MailboxDoc } from "../modules/mailbox/mailbox.model.js";
+import { workspaceSchema, type WorkspaceDoc } from "../modules/workspace/workspace.model.js";
+import { reminderSchema, type ReminderDoc } from "../modules/reminders/reminders.js";
 import { userSchema, type UserDoc } from "../modules/users/user.model.js";
 
 export function registerModels(connection: Connection) {
@@ -42,6 +46,9 @@ export function registerModels(connection: Connection) {
         Sequence: connection.model<SequenceDoc>("Sequence", sequenceSchema, "sequences"),
         Enrollment: connection.model<EnrollmentDoc>("Enrollment", enrollmentSchema, "sequence_enrollments"),
         ScheduledEmail: connection.model<ScheduledEmailDoc>("ScheduledEmail", scheduledEmailSchema, "scheduled_emails"),
+        SendReceipt: connection.model<SendReceiptDoc>("SendReceipt", sendReceiptSchema, "send_receipts"),
+        Workspace: connection.model<WorkspaceDoc>("Workspace", workspaceSchema, "workspace"),
+        Reminder: connection.model<ReminderDoc>("Reminder", reminderSchema, "reminders"),
         Template: connection.model<TemplateDoc>("Template", templateSchema, "templates"),
     };
 }

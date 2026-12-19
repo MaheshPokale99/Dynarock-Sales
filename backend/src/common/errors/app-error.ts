@@ -55,8 +55,8 @@ export class RateLimitError extends AppError {
 }
 
 export class UpstreamError extends AppError {
-    constructor(message: string) {
-        super(message, 502, "UPSTREAM_ERROR");
+    constructor(message: string, code = "UPSTREAM_ERROR") {
+        super(message, 502, code);
     }
 }
 

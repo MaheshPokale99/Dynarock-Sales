@@ -3,12 +3,12 @@ import { isDuplicateKey } from "../../database/database.js";
 import type { ActivitiesRepository } from "../activities/activities.repository.js";
 import type { ContactsRepository } from "../contacts/contacts.repository.js";
 import { FREE_EMAIL_DOMAINS, type ContactsService } from "../contacts/contacts.service.js";
-import { toThreadDto } from "../mail/mail.dto.js";
+import { nameThreads, toThreadDto, unnamedEmails } from "../mail/mail.dto.js";
 import type { MailRepository } from "../mail/mail.repository.js";
 import type { OrganizationDoc, OrganizationType } from "./organization.model.js";
 import type { OrganizationInput, OrganizationsRepository } from "./organizations.repository.js";
 
-export const toOrganizationDto = (o: OrganizationDoc, contactCount?: number) => ({
+export const toOrganizationDto = (o: OrganizationDoc, contactCount?: number, lastContactedAt?: Date | null) => ({
     id: o._id.toHexString(),
     name: o.name,
     type: o.type,
@@ -22,11 +22,11 @@ export const toOrganizationDto = (o: OrganizationDoc, contactCount?: number) => 
     notes: o.notes,
     tags: o.tags,
     contactCount: contactCount ?? 0,
+    lastContactedAt: lastContactedAt ?? null,
     createdAt: o.createdAt,
     updatedAt: o.updatedAt,
 });
 
-// "https://www.XYZ.edu.in/about" -> "xyz.edu.in"
 export function normalizeDomain(value: string | null | undefined): string | null {
     if (!value?.trim()) return null;
     const host =
@@ -61,9 +61,15 @@ export class OrganizationsService {
     constructor(private readonly deps: Deps) {}
 
     async list(q: string | undefined, type: OrganizationType | undefined) {
-        const orgs = await this.deps.organizations.list(q, type, 500);
-        const counts = await this.deps.contacts.countByOrganization(orgs.map((o) => o._id));
-        return orgs.map((o) => toOrganizationDto(o, counts.get(o._id.toHexString())));
+        const orgs = await this.deps.organizations.list(q, type, 2000);
+        const ids = orgs.map((o) => o._id);
+        const [counts, dates] = await Promise.all([
+            this.deps.contacts.countByOrganization(ids),
+            this.deps.contacts.lastContactedByOrganization(ids),
+        ]);
+        return orgs.map((o) =>
+            toOrganizationDto(o, counts.get(o._id.toHexString()), dates.get(o._id.toHexString()) ?? null),
+        );
     }
 
     async detail(id: string) {
@@ -74,9 +80,16 @@ export class OrganizationsService {
             100,
         );
         return {
-            organization: toOrganizationDto(org, total),
+            organization: toOrganizationDto(
+                org,
+                total,
+                (await this.deps.contacts.lastContactedByOrganization([org._id])).get(id),
+            ),
             contacts: await this.deps.contactsService.dtos(contacts),
-            threads: threads.map(toThreadDto),
+            threads: nameThreads(
+                threads.map((t) => toThreadDto(t)),
+                await this.deps.contacts.namesByEmail(unnamedEmails(threads.flatMap((t) => t.participants))),
+            ),
         };
     }
 
@@ -108,10 +121,13 @@ export class OrganizationsService {
         if (updated.domain && updated.domain !== org.domain) await this.linkContacts(updated);
         await this.record(actorId, updated, "organization.updated", { fields: Object.keys(input) });
         const counts = await this.deps.contacts.countByOrganization([updated._id]);
-        return toOrganizationDto(updated, counts.get(id));
+        return toOrganizationDto(
+            updated,
+            counts.get(id),
+            (await this.deps.contacts.lastContactedByOrganization([updated._id])).get(id),
+        );
     }
 
-    // Contacts with this email domain and no college yet join this one.
     private async linkContacts(org: OrganizationDoc): Promise<number> {
         if (!org.domain) return 0;
         const linked = await this.deps.contacts.linkDomain(org.domain, org._id);

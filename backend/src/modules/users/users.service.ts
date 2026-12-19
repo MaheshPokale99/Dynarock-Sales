@@ -45,7 +45,7 @@ export class UsersService {
             users.filter((u) => u.status === "invited").map((u) => u.id),
         );
         const now = this.now().getTime();
-        return users.map((user) => {
+        return users.map(({ preferences: _p, signatures: _s, ...user }) => {
             const expiresAt = invites.get(user.id);
             return {
                 ...user,

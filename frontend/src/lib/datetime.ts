@@ -1,6 +1,7 @@
+import { formatWhen } from "@/lib/format";
+
 const pad = (n: number) => String(n).padStart(2, "0");
 
-// ISO -> value for <input type="datetime-local"> (in the browser's time zone).
 export function toLocalInput(iso: string | Date): string {
     const d = new Date(iso);
     return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
@@ -8,7 +9,6 @@ export function toLocalInput(iso: string | Date): string {
 
 export const fromLocalInput = (value: string) => new Date(value).toISOString();
 
-// Next weekday (Mon–Sat) at the given hour, at least an hour from now.
 export function nextWorkingSlot(hour: number, skipToMonday = false): Date {
     const d = new Date();
     d.setHours(hour, 0, 0, 0);
@@ -21,19 +21,25 @@ export function nextWorkingSlot(hour: number, skipToMonday = false): Date {
     return d;
 }
 
-export const whenLabel = (iso: string) => {
-    const d = new Date(iso);
-    const today = new Date();
-    const tomorrow = new Date();
-    tomorrow.setDate(today.getDate() + 1);
-    const time = d.toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" });
-    if (d.toDateString() === today.toDateString()) return `Today, ${time}`;
-    if (d.toDateString() === tomorrow.toDateString()) return `Tomorrow, ${time}`;
-    return d.toLocaleString("en-IN", {
-        weekday: "short",
-        day: "numeric",
-        month: "short",
-        hour: "numeric",
-        minute: "2-digit",
-    });
+export const whenLabel = (iso: string | Date) => formatWhen(iso);
+
+export const hourLabel = (hour: number) => {
+    const h = hour % 24;
+    return `${h % 12 === 0 ? 12 : h % 12}:00 ${h < 12 ? "am" : "pm"}`;
 };
+
+export function snoozeOptions(hour: number): { label: string; at: Date }[] {
+    const later = new Date(Date.now() + 3 * 3_600_000);
+    later.setMinutes(0, 0, 0);
+    const tomorrow = new Date();
+    tomorrow.setDate(tomorrow.getDate() + 1);
+    tomorrow.setHours(hour, 0, 0, 0);
+    const inThreeDays = new Date(tomorrow);
+    inThreeDays.setDate(inThreeDays.getDate() + 2);
+    return [
+        { label: "Later today", at: later },
+        { label: "Tomorrow", at: tomorrow },
+        { label: "In 3 days", at: inThreeDays },
+        { label: "Next Monday", at: nextWorkingSlot(hour, true) },
+    ];
+}

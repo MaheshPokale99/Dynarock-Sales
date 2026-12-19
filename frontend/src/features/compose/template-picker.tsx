@@ -1,25 +1,17 @@
 "use client";
 
-import { FileText } from "lucide-react";
-import Link from "next/link";
+import { FileText, Settings2 } from "lucide-react";
+import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import {
-    DropdownMenu,
-    DropdownMenuContent,
-    DropdownMenuGroup,
-    DropdownMenuItem,
-    DropdownMenuLabel,
-    DropdownMenuSeparator,
-    DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
+import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Spinner } from "@/components/ui/spinner";
 import { useTemplates } from "@/hooks/use-templates";
 import { api, errorMessage } from "@/lib/api";
 import { TEMPLATE_CATEGORY_LABELS } from "@/lib/labels";
 
-// Inserts a saved template, filled in for the first recipient.
 export function TemplatePicker({
     to,
     onPick,
@@ -27,11 +19,14 @@ export function TemplatePicker({
     to: string[];
     onPick: (t: { subject: string; html: string }) => void;
 }) {
+    const router = useRouter();
     const { data: templates } = useTemplates();
+    const [open, setOpen] = useState(false);
     const [busy, setBusy] = useState(false);
     const categories = [...new Set((templates ?? []).map((t) => t.category))];
 
     const pick = async (id: string) => {
+        setOpen(false);
         setBusy(true);
         try {
             onPick(await api.templates.render(id, to));
@@ -43,33 +38,55 @@ export function TemplatePicker({
     };
 
     return (
-        <DropdownMenu>
-            <DropdownMenuTrigger
+        <Popover open={open} onOpenChange={setOpen}>
+            <PopoverTrigger
                 render={
-                    <Button type="button" variant="ghost" size="sm" disabled={busy} aria-label="Insert a template" />
+                    <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon"
+                        disabled={busy}
+                        aria-label="Insert a template"
+                        title="Insert a template"
+                    />
                 }
             >
-                {busy ? <Spinner data-icon="inline-start" /> : <FileText data-icon="inline-start" />}
-                <span className="max-sm:hidden">Templates</span>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent side="top" align="start" className="max-h-80 min-w-60 overflow-y-auto">
-                {(templates ?? []).length === 0 && <DropdownMenuItem disabled>No templates yet</DropdownMenuItem>}
-                {categories.map((cat, i) => (
-                    <DropdownMenuGroup key={cat}>
-                        {i > 0 && <DropdownMenuSeparator />}
-                        <DropdownMenuLabel>{TEMPLATE_CATEGORY_LABELS[cat]}</DropdownMenuLabel>
-                        {(templates ?? [])
-                            .filter((t) => t.category === cat)
-                            .map((t) => (
-                                <DropdownMenuItem key={t.id} onClick={() => void pick(t.id)}>
-                                    {t.name}
-                                </DropdownMenuItem>
-                            ))}
-                    </DropdownMenuGroup>
-                ))}
-                <DropdownMenuSeparator />
-                <DropdownMenuItem render={<Link href="/templates" />}>Manage templates</DropdownMenuItem>
-            </DropdownMenuContent>
-        </DropdownMenu>
+                {busy ? <Spinner /> : <FileText aria-hidden />}
+            </PopoverTrigger>
+            <PopoverContent side="top" align="start" className="w-80 p-0">
+                <Command>
+                    <CommandInput placeholder="Find a template…" />
+                    <CommandList>
+                        <CommandEmpty>No template found.</CommandEmpty>
+                        {categories.map((cat) => (
+                            <CommandGroup key={cat} heading={TEMPLATE_CATEGORY_LABELS[cat]}>
+                                {(templates ?? [])
+                                    .filter((t) => t.category === cat)
+                                    .map((t) => (
+                                        <CommandItem
+                                            key={t.id}
+                                            value={`${t.name} ${t.subject} ${t.id}`}
+                                            onSelect={() => void pick(t.id)}
+                                        >
+                                            <span className="min-w-0">
+                                                <span className="block truncate">{t.name}</span>
+                                                <span className="block truncate text-xs text-muted-foreground">
+                                                    {t.subject}
+                                                </span>
+                                            </span>
+                                        </CommandItem>
+                                    ))}
+                            </CommandGroup>
+                        ))}
+                        <CommandGroup>
+                            <CommandItem value="manage templates" onSelect={() => router.push("/templates")}>
+                                <Settings2 aria-hidden />
+                                Manage templates
+                            </CommandItem>
+                        </CommandGroup>
+                    </CommandList>
+                </Command>
+            </PopoverContent>
+        </Popover>
     );
 }

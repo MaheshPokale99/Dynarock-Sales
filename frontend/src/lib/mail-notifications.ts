@@ -1,104 +1,108 @@
-const ENABLED_KEY = "dynarock.mailNotifications.enabled";
-const CHANGE_EVENT = "dynarock-mail-notifications-change";
+import type { Preferences } from "@/lib/api";
+import { desktop } from "@/lib/desktop";
+import { useDevice, writeDevice } from "@/lib/device-store";
 
-declare global {
-    interface Window {
-        dynarockDesktop?: {
-            notify(input: { title: string; body: string; url: string }): Promise<boolean>;
-        };
-    }
-}
+const ENABLED_KEY = "dynarock.mailNotifications.enabled";
+export const NAVIGATE_EVENT = "dynarock:navigate";
+
+export type NotificationSound = Preferences["notifySound"];
+export type NotificationState = "desktop" | "granted" | "default" | "denied" | "unsupported";
 
 let audio: AudioContext | null = null;
 
-export function mailNotificationsEnabled(): boolean {
-    return typeof window !== "undefined" && window.localStorage.getItem(ENABLED_KEY) === "true";
-}
+export const useNotificationsEnabled = () => useDevice<boolean>(ENABLED_KEY, false)[0];
+export const disableNotifications = () => writeDevice(ENABLED_KEY, null);
 
-export function subscribeMailNotifications(listener: () => void): () => void {
-    if (typeof window === "undefined") return () => undefined;
-    window.addEventListener(CHANGE_EVENT, listener);
-    return () => window.removeEventListener(CHANGE_EVENT, listener);
+export function notificationState(): NotificationState {
+    if (typeof window === "undefined") return "unsupported";
+    if (desktop()) return "desktop";
+    return "Notification" in window ? Notification.permission : "unsupported";
 }
 
 function audioContext(): AudioContext | null {
-    if (typeof window === "undefined") return null;
-    const Context = window.AudioContext;
-    if (!Context) return null;
-    audio ??= new Context();
+    if (typeof window === "undefined" || !window.AudioContext) return null;
+    audio ??= new window.AudioContext();
     return audio;
 }
 
-export async function enableMailNotifications(): Promise<NotificationPermission | "desktop"> {
-    if (typeof window === "undefined") return "default";
-    const permission = window.dynarockDesktop
-        ? Promise.resolve<NotificationPermission | "desktop">("desktop")
-        : !("Notification" in window)
-          ? Promise.resolve<NotificationPermission | "desktop">("denied")
-          : Notification.permission === "default"
-            ? Notification.requestPermission()
-            : Promise.resolve<NotificationPermission | "desktop">(Notification.permission);
-    window.localStorage.setItem(ENABLED_KEY, "true");
-    window.dispatchEvent(new Event(CHANGE_EVENT));
-    const context = audioContext();
-    if (context?.state === "suspended") await context.resume().catch(() => undefined);
-    return permission;
-}
-
-export async function resumeMailAudio(): Promise<void> {
+export async function resumeAudio(): Promise<void> {
     const context = audioContext();
     if (context?.state === "suspended") await context.resume().catch(() => undefined);
 }
 
-export function disableMailNotifications(): void {
-    if (typeof window !== "undefined") {
-        window.localStorage.removeItem(ENABLED_KEY);
-        window.dispatchEvent(new Event(CHANGE_EVENT));
-    }
+export async function enableNotifications(): Promise<NotificationState> {
+    if (notificationState() === "default") await Notification.requestPermission();
+    writeDevice(ENABLED_KEY, true);
+    await resumeAudio();
+    return notificationState();
 }
 
-export function playMailSound(): void {
+type Note = [frequency: number, start: number, length: number];
+const SOUNDS: Record<Exclude<NotificationSound, "none">, { type: OscillatorType; volume: number; notes: Note[] }> = {
+    chime: {
+        type: "sine",
+        volume: 0.12,
+        notes: [
+            [784, 0, 0.28],
+            [1175, 0.13, 0.42],
+        ],
+    },
+    ping: { type: "sine", volume: 0.12, notes: [[988, 0, 0.22]] },
+    soft: { type: "triangle", volume: 0.07, notes: [[523, 0, 0.45]] },
+};
+
+export async function playSound(sound: NotificationSound): Promise<void> {
+    if (sound === "none") return;
+    await resumeAudio();
     const context = audioContext();
-    if (!context) return;
-    if (context.state === "suspended") {
-        void context
-            .resume()
-            .then(() => playMailSound())
-            .catch(() => undefined);
-        return;
+    if (context?.state !== "running") return;
+    const { type, notes, volume } = SOUNDS[sound];
+    for (const [frequency, start, length] of notes) {
+        const oscillator = context.createOscillator();
+        const gain = context.createGain();
+        const at = context.currentTime + start;
+        oscillator.type = type;
+        oscillator.frequency.setValueAtTime(frequency, at);
+        gain.gain.setValueAtTime(0.0001, at);
+        gain.gain.exponentialRampToValueAtTime(volume, at + 0.015);
+        gain.gain.exponentialRampToValueAtTime(0.0001, at + length);
+        oscillator.connect(gain).connect(context.destination);
+        oscillator.start(at);
+        oscillator.stop(at + length + 0.02);
     }
-    if (context.state !== "running") return;
-
-    const oscillator = context.createOscillator();
-    const volume = context.createGain();
-    const now = context.currentTime;
-    oscillator.type = "sine";
-    oscillator.frequency.setValueAtTime(880, now);
-    volume.gain.setValueAtTime(0.0001, now);
-    volume.gain.exponentialRampToValueAtTime(0.12, now + 0.015);
-    volume.gain.exponentialRampToValueAtTime(0.0001, now + 0.22);
-    oscillator.connect(volume);
-    volume.connect(context.destination);
-    oscillator.start(now);
-    oscillator.stop(now + 0.23);
 }
 
-export function sendMailNotification(input: { title: string; body: string; threadId: string }): void {
-    if (!mailNotificationsEnabled()) return;
-    const url = `/inbox?t=${encodeURIComponent(input.threadId)}&f=all`;
-    const desktop = window.dynarockDesktop;
-    if (desktop) {
-        // Electron's native notification plays the operating system's alert sound.
-        void desktop.notify({ title: input.title, body: input.body, url }).catch(() => undefined);
-        return;
-    }
-    playMailSound();
-    if ("Notification" in window && Notification.permission === "granted") {
-        const notification = new Notification(input.title, { body: input.body, silent: true });
+export function inQuietHours(preferences: Preferences, now = new Date()): boolean {
+    const { enabled, from, to } = preferences.quietHours;
+    if (!enabled || from === to) return false;
+    const hour =
+        preferences.timeZone === "auto"
+            ? now.getHours()
+            : Number(
+                  new Intl.DateTimeFormat("en-GB", {
+                      hour: "2-digit",
+                      hourCycle: "h23",
+                      timeZone: preferences.timeZone,
+                  }).format(now),
+              );
+    return from < to ? hour >= from && hour < to : hour >= from || hour < to;
+}
+
+export const openInApp = (url: string) => window.dispatchEvent(new CustomEvent(NAVIGATE_EVENT, { detail: url }));
+
+export async function showSystemNotification(input: { title: string; body: string; url: string }): Promise<boolean> {
+    const bridge = desktop();
+    if (bridge) return bridge.notify({ ...input, silent: true }).catch(() => false);
+    if (!("Notification" in window) || Notification.permission !== "granted") return false;
+    try {
+        const notification = new Notification(input.title, { body: input.body, silent: true, tag: input.url });
         notification.onclick = () => {
             window.focus();
-            window.history.pushState({}, "", url);
-            window.dispatchEvent(new PopStateEvent("popstate"));
+            notification.close();
+            openInApp(input.url);
         };
+        return true;
+    } catch {
+        return false;
     }
 }

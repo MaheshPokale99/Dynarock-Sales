@@ -26,6 +26,18 @@ export class SessionsRepository {
         await this.models.Session.updateOne({ _id: id }, { $set: { expiresAt } });
     }
 
+    listFor(userId: string, now: Date): Promise<SessionDoc[]> {
+        return this.models.Session.find({ userId: new Types.ObjectId(userId), expiresAt: { $gt: now } })
+            .sort({ updatedAt: -1 })
+            .limit(50)
+            .lean<SessionDoc[]>();
+    }
+
+    async deleteOwn(id: string, userId: string): Promise<boolean> {
+        const r = await this.models.Session.deleteOne({ _id: id, userId: new Types.ObjectId(userId) });
+        return r.deletedCount === 1;
+    }
+
     async deleteByHash(tokenHash: string): Promise<void> {
         await this.models.Session.deleteOne({ tokenHash });
     }

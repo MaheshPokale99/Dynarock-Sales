@@ -8,13 +8,139 @@ export interface User {
     role: UserRole;
     status: UserStatus;
     signatureHtml: string;
+    signatures: Signature[];
+    defaultSignatureId: string | null;
+    designation: string;
+    phone: string;
+    avatar: string;
+    preferences: Preferences;
     invitedBy: string | null;
     lastLoginAt: string | null;
     createdAt: string;
     updatedAt: string;
 }
 
-export interface TeamMember extends User {
+export type EmailFormat = "simple" | "branded";
+
+export interface Signature {
+    id: string;
+    name: string;
+    html: string;
+}
+
+export interface Preferences {
+    density: "comfortable" | "compact";
+    textSize: "small" | "default" | "large";
+    readingPane: "right" | "bottom" | "off";
+    contactPanel: boolean;
+    landingPage: "/inbox" | "/dashboard" | "/pipeline" | "/contacts" | "/follow-ups" | "/approvals";
+    dateFormat: "dmy" | "mdy" | "ymd";
+    timeFormat: "12h" | "24h";
+    timeZone: string;
+    emailFormat: "workspace" | EmailFormat;
+    signatureOnReplies: boolean;
+    replyBehaviour: "reply" | "reply_all";
+    markReadDelay: -1 | 0 | 2 | 5;
+    undoSeconds: 0 | 5 | 10 | 20 | 30;
+    confirmSend: boolean;
+    remindSubject: boolean;
+    remindAttachment: boolean;
+    followUpDefault: "on" | "off";
+    scheduleHour: number;
+    previewDevice: "desktop" | "mobile";
+    remoteImages: "always" | "ask";
+    messageOrder: "oldest" | "newest";
+    notifyNewMail: boolean;
+    notifyReplies: boolean;
+    notifyBounces: boolean;
+    notifyFollowUps: boolean;
+    notifyApprovals: boolean;
+    notifySound: "none" | "chime" | "ping" | "soft";
+    notifyPreview: boolean;
+    quietHours: { enabled: boolean; from: number; to: number };
+}
+
+export interface ProfileInput {
+    name?: string;
+    signatures?: Signature[];
+    defaultSignatureId?: string | null;
+    designation?: string;
+    phone?: string;
+    avatar?: string;
+}
+
+export interface Session {
+    id: string;
+    current: boolean;
+    userAgent: string;
+    ip: string;
+    createdAt: string;
+    expiresAt: string;
+}
+
+export interface Workspace {
+    company: { name: string; tagline: string; websiteUrl: string; phone: string; address: string };
+    brand: { color: string; logoUrl: string | null; logoHeight: number; logoUploaded: boolean };
+    email: {
+        defaultFormat: EmailFormat;
+        demoUrl: string | null;
+        demoLabel: string;
+        footerNote: string;
+        senderSuffix: string;
+    };
+    limits: { userDailySends: number; mailboxDailySends: number; aiDailyCalls: number };
+    ai: { instructions: string; suggestReplies: boolean; defaultTone: Tone };
+    sales: { staleDays: number };
+    updatedAt: string | null;
+}
+
+export interface WorkspacePatch {
+    company?: Partial<Workspace["company"]>;
+    brand?: { color?: string; logoUrl?: string | null; logoHeight?: number };
+    email?: Partial<Workspace["email"]>;
+    limits?: { [K in keyof Workspace["limits"]]?: number | null };
+    ai?: Partial<Workspace["ai"]>;
+    sales?: Partial<Workspace["sales"]>;
+}
+
+export interface AuditEntry {
+    id: string;
+    action: string;
+    actor: { type: "user" | "system" | "ai"; userId: string | null };
+    contactId: string | null;
+    threadId: string | null;
+    meta: Record<string, unknown>;
+    createdAt: string;
+}
+
+export interface Reminder {
+    id: string;
+    title: string;
+    dueAt: string;
+    overdue: boolean;
+    doneAt: string | null;
+    userId: string;
+    contact: { id: string; name: string } | null;
+    threadId: string | null;
+}
+
+export interface SearchResults {
+    threads: { id: string; subject: string; participants: Address[]; lastMessageAt: string; unread: boolean }[];
+    contacts: { id: string; name: string; email: string; designation: string; stage: ContactStage }[];
+    organizations: { id: string; name: string; city: string; domain: string | null }[];
+    templates: { id: string; name: string; subject: string }[];
+}
+
+export interface Today {
+    needsReply: number;
+    waiting: { id: string; subject: string; participants: Address[]; lastMessageAt: string; intent: Intent | null }[];
+    unread: number;
+    approvals: number;
+    followUps: { dueToday: number; held: number; failed: number };
+    reminders: { overdue: number; today: number };
+}
+
+export interface TeamMember extends Omit<User, "preferences" | "signatures"> {
     invite: { expiresAt: string; expired: boolean } | null;
 }
 
@@ -51,7 +177,8 @@ export interface Address {
 }
 
 export type ThreadState = "needs_reply" | "awaiting_reply" | "closed";
-export type ThreadFolder = "all" | "needs_reply" | "awaiting_reply" | "sent" | "unread" | "closed";
+export type ThreadFolder =
+    "all" | "needs_reply" | "awaiting_reply" | "sent" | "unread" | "closed" | "starred" | "snoozed";
 
 export interface Thread {
     id: string;
@@ -72,18 +199,44 @@ export interface Thread {
     organizationId: string | null;
     latestIntent: Intent | null;
     aiSummary: string;
+    starred: boolean;
+    pinned: boolean;
+    snoozedUntil: string | null;
     updatedAt: string;
 }
 
 export interface ThreadCounts {
     needs_reply: number;
     unread: number;
+    snoozed: number;
     version: string | null;
+}
+
+export interface ThreadFilters {
+    folder: ThreadFolder;
+    q?: string;
+    sentBy?: string;
+    sort?: "newest" | "oldest";
+    from?: string;
+    after?: string;
+    until?: string;
+    attachments?: "true";
+    intent?: Intent;
+    unread?: "true";
+}
+
+export interface ThreadPatch {
+    unread?: boolean;
+    closed?: boolean;
+    starred?: boolean;
+    pinned?: boolean;
+    snoozedUntil?: string | null;
 }
 
 export interface ThreadPage {
     threads: Thread[];
     nextBefore: string | null;
+    nextBeforeId: string | null;
     counts: ThreadCounts;
 }
 
@@ -92,6 +245,7 @@ export interface MessageAttachment {
     filename: string;
     mimeType: string;
     size: number;
+    contentId: string | null;
 }
 
 export interface Message {
@@ -107,7 +261,8 @@ export interface Message {
     attachments: MessageAttachment[];
     sentAt: string;
     sentByUserId: string | null;
-    origin: "app_compose" | "app_reply" | "app_forward" | "gmail_external" | "inbound";
+    origin:
+        "app_compose" | "app_reply" | "app_forward" | "app_followup" | "app_scheduled" | "gmail_external" | "inbound";
     isAutoReply: boolean;
     classification: Classification | null;
 }
@@ -145,6 +300,11 @@ export interface Draft {
     subject: string;
     html: string;
     attachments: DraftAttachment[];
+    replyToMessageId: string | null;
+    format: EmailFormat | null;
+    signatureId: string | null;
+    includeQuote: boolean;
+    forwardAttachments: number[];
     updatedAt: string;
 }
 
@@ -159,15 +319,29 @@ export interface SendInput {
     html: string;
     attachmentFileIds: string[];
     draftId?: string;
+    format?: EmailFormat;
+    signatureId?: string | null;
+    includeQuote?: boolean;
+    forwardAttachments?: number[];
     followUp?: { sequenceId: string } | null;
-    // ISO time to send later instead of now.
     sendAt?: string;
+    undoSeconds?: number;
+    clientToken?: string;
+}
+
+export interface EmailPreviewResult {
+    html: string;
+    text: string;
+    subject: string;
+    format: EmailFormat;
+    from: { name: string; email: string };
 }
 
 export interface SendResult {
     threadId: string | null;
     messageId: string | null;
     scheduled: boolean;
+    undoable?: boolean;
     scheduledId?: string;
     sendAt?: string;
 }
@@ -216,6 +390,7 @@ export interface ScheduledEmail {
     bcc: string[];
     subject: string;
     html: string;
+    attachmentCount: number;
     sendAt: string;
     status: ScheduledStatus;
     statusReason: string;
@@ -244,6 +419,8 @@ export interface ThreadAutomation {
 export interface ScheduledCounts {
     today: number;
     upcoming: number;
+    held: number;
+    failed: number;
     sentToday: number;
     dailyCap: number;
     paused: boolean;
@@ -272,11 +449,59 @@ export interface Contact {
     status: ContactStatus;
     source: "compose" | "inbound" | "manual" | "import";
     tags: string[];
+    aliases: string[];
+    stale: boolean;
     notes: string;
     lastContactedAt: string | null;
     lastRepliedAt: string | null;
     createdAt: string;
     updatedAt: string;
+}
+
+export type ContactSort = "updated" | "name" | "created" | "contacted" | "replied";
+
+export interface ContactFilters {
+    q?: string;
+    stage?: ContactStage;
+    status?: ContactStatus;
+    role?: ContactRole;
+    tag?: string;
+    ownerId?: string;
+    stale?: "true";
+    sort?: ContactSort;
+}
+
+export interface ImportRow {
+    email: string;
+    name?: string;
+    role?: ContactRole;
+    designation?: string;
+    phone?: string;
+    college?: string;
+    city?: string;
+    tags?: string[];
+    notes?: string;
+}
+
+export interface ImportResult {
+    created: number;
+    updated: number;
+    skipped: number;
+    collegesCreated: number;
+    errors: string[];
+}
+
+export interface BulkContactChange {
+    stage?: ContactStage;
+    lostReason?: string;
+    ownerId?: string | null;
+    status?: ContactStatus;
+    addTags?: string[];
+}
+
+export interface DuplicateGroups {
+    total: number;
+    groups: { reason: string; contacts: Contact[] }[];
 }
 
 export interface ContactPage {
@@ -330,11 +555,14 @@ export interface Organization {
     notes: string;
     tags: string[];
     contactCount: number;
+    lastContactedAt: string | null;
     createdAt: string;
     updatedAt: string;
 }
 
-export type OrganizationInput = Partial<Omit<Organization, "id" | "contactCount" | "createdAt" | "updatedAt">>;
+export type OrganizationInput = Partial<
+    Omit<Organization, "id" | "contactCount" | "lastContactedAt" | "createdAt" | "updatedAt">
+>;
 
 export interface OrganizationDetail {
     organization: Organization;
@@ -377,7 +605,7 @@ export interface AiDraft {
     warnings: string[];
 }
 
-export type SuggestionStatus = "pending" | "sent" | "rejected" | "superseded";
+export type SuggestionStatus = "pending" | "sending" | "sent" | "rejected" | "superseded";
 
 export interface Suggestion {
     id: string;
@@ -456,7 +684,8 @@ export interface Dashboard {
     }[];
 }
 
-export type TemplateCategory = "intro" | "follow_up" | "demo" | "proposal" | "other";
+export type TemplateCategory =
+    "intro" | "follow_up" | "demo" | "proposal" | "meeting" | "onboarding" | "thank_you" | "other";
 
 export interface EmailTemplate {
     id: string;

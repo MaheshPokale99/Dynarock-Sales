@@ -13,13 +13,15 @@ import {
     DialogHeader,
     DialogTitle,
 } from "@/components/ui/dialog";
-import { Field, FieldLabel } from "@/components/ui/field";
+import { Field, FieldError, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
 import { useAiStatus } from "@/hooks/use-ai";
 import { useEditScheduled, useRegenerateScheduled } from "@/hooks/use-automation";
 import { errorMessage, type ScheduledEmail } from "@/lib/api";
 import { fromLocalInput, toLocalInput } from "@/lib/datetime";
+import { isEmail } from "@/lib/mail-format";
+import { AiWarnings } from "../compose/ai-assist";
 import { RecipientInput } from "../compose/recipient-input";
 import { RichEditor } from "../compose/rich-editor";
 
@@ -27,30 +29,50 @@ export function ScheduledEditDialog({ item, onClose }: { item: ScheduledEmail; o
     const edit = useEditScheduled();
     const regenerate = useRegenerateScheduled();
     const { data: ai } = useAiStatus();
+    const initialAt = toLocalInput(item.sendAt);
     const [version, setVersion] = useState(0);
     const [html, setHtml] = useState(item.html);
+    const [savedHtml, setSavedHtml] = useState(item.html);
     const [subject, setSubject] = useState(item.subject);
     const [to, setTo] = useState(item.to);
-    const [sendAt, setSendAt] = useState(toLocalInput(item.sendAt));
+    const [sendAt, setSendAt] = useState(initialAt);
+    const [warnings, setWarnings] = useState<string[]>([]);
+    const [error, setError] = useState("");
 
-    const save = () =>
+    const save = () => {
+        if (sendAt !== initialAt && new Date(sendAt).getTime() < Date.now()) {
+            setError("Pick a time in the future.");
+            return;
+        }
+        if (to.length === 0 || to.some((e) => !isEmail(e))) {
+            toast.error("Check the recipients");
+            return;
+        }
         edit.mutate(
-            { id: item.id, html, subject, to, sendAt: fromLocalInput(sendAt) },
+            {
+                id: item.id,
+                subject,
+                to,
+                ...(html !== savedHtml ? { html } : {}),
+                ...(sendAt !== initialAt ? { sendAt: fromLocalInput(sendAt) } : {}),
+            },
             {
                 onSuccess: () => {
-                    toast.success("Saved");
+                    toast.success("Changes saved");
                     onClose();
                 },
                 onError: (e) => toast.error(errorMessage(e)),
             },
         );
+    };
 
     const rewrite = () =>
         regenerate.mutate(item.id, {
             onSuccess: (r) => {
                 setHtml(r.html);
+                setSavedHtml(r.html);
+                setWarnings(r.warnings);
                 setVersion((v) => v + 1);
-                toast.success(r.warnings.length ? "New draft ready. Check the flagged details." : "New draft ready");
             },
             onError: (e) => toast.error(errorMessage(e)),
         });
@@ -66,45 +88,54 @@ export function ScheduledEditDialog({ item, onClose }: { item: ScheduledEmail; o
                     </DialogTitle>
                     <DialogDescription>{item.thread?.subject ?? item.subject}</DialogDescription>
                 </DialogHeader>
-                <div className="space-y-3">
-                    <div className="overflow-hidden rounded-lg border">
-                        <RecipientInput label="To" value={to} onChange={setTo} />
-                        <input
-                            className="w-full border-b bg-transparent px-3 py-2 text-sm outline-none"
-                            value={subject}
-                            onChange={(e) => setSubject(e.target.value)}
-                            aria-label="Subject"
-                        />
-                        <RichEditor key={version} className="max-h-80" initialHtml={html} onChange={setHtml} />
-                    </div>
-                    <Field className="max-w-xs">
+                <div className="overflow-hidden rounded-lg border">
+                    <RecipientInput label="To" value={to} onChange={setTo} />
+                    <Input
+                        className="rounded-none border-0 border-b shadow-none focus-visible:ring-0"
+                        value={subject}
+                        onChange={(e) => setSubject(e.target.value)}
+                        aria-label="Subject"
+                        placeholder="Subject"
+                    />
+                    <RichEditor key={version} className="max-h-[45svh]" initialHtml={html} onChange={setHtml} />
+                </div>
+                <AiWarnings warnings={warnings} />
+                {item.attachmentCount > 0 && (
+                    <p className="text-xs text-muted-foreground">
+                        The {item.attachmentCount} attached file{item.attachmentCount === 1 ? " stays" : "s stay"} with
+                        this email.
+                    </p>
+                )}
+                <DialogFooter className="items-end sm:justify-between">
+                    <Field className="w-auto" data-invalid={Boolean(error)}>
                         <FieldLabel htmlFor="send-at">Send at</FieldLabel>
                         <Input
                             id="send-at"
                             type="datetime-local"
                             value={sendAt}
-                            onChange={(e) => setSendAt(e.target.value)}
+                            aria-invalid={Boolean(error)}
+                            onChange={(e) => {
+                                setSendAt(e.target.value);
+                                setError("");
+                            }}
                         />
+                        {error && <FieldError>{error}</FieldError>}
                     </Field>
-                </div>
-                <DialogFooter className="sm:justify-between">
-                    {item.kind === "follow_up" && ai?.enabled ? (
-                        <Button variant="ghost" onClick={rewrite} disabled={regenerate.isPending}>
-                            {regenerate.isPending ? (
-                                <Spinner data-icon="inline-start" />
-                            ) : (
-                                <Sparkles data-icon="inline-start" />
-                            )}
-                            Rewrite with AI
-                        </Button>
-                    ) : (
-                        <span />
-                    )}
-                    <div className="flex gap-2">
-                        <DialogClose render={<Button variant="outline" />}>Cancel</DialogClose>
-                        <Button onClick={save} disabled={edit.isPending || !sendAt}>
+                    <div className="flex flex-wrap gap-2">
+                        {item.kind === "follow_up" && ai?.enabled && (
+                            <Button variant="ghost" onClick={rewrite} disabled={regenerate.isPending}>
+                                {regenerate.isPending ? (
+                                    <Spinner data-icon="inline-start" />
+                                ) : (
+                                    <Sparkles data-icon="inline-start" />
+                                )}
+                                Write it again
+                            </Button>
+                        )}
+                        <DialogClose render={<Button variant="outline" />}>Close</DialogClose>
+                        <Button onClick={save} disabled={edit.isPending || !sendAt || !subject.trim()}>
                             {edit.isPending && <Spinner data-icon="inline-start" />}
-                            Save
+                            Save changes
                         </Button>
                     </div>
                 </DialogFooter>

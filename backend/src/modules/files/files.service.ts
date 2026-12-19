@@ -33,6 +33,17 @@ export class FilesService {
         return new mongoose.mongo.GridFSBucket(db, { bucketName: "uploads" });
     }
 
+    async removeUnused(inUse: Set<string>, olderThan: Date): Promise<number> {
+        const old = await this.bucket
+            .find({ uploadDate: { $lt: olderThan } })
+            .project<{ _id: Types.ObjectId }>({ _id: 1 })
+            .limit(500)
+            .toArray();
+        const unused = old.filter((f) => !inUse.has(f._id.toHexString()));
+        for (const f of unused) await this.bucket.delete(f._id);
+        return unused.length;
+    }
+
     private async usedBytes(userId: string): Promise<number> {
         const docs = await this.bucket
             .find({ "metadata.uploadedBy": userId })
@@ -79,13 +90,17 @@ export class FilesService {
         return { ...info, content: Buffer.concat(chunks) };
     }
 
-    // Loads attachments for sending: owner-checked, de-duplicated, and size-checked before any content is read.
-    async readForSending(ids: string[], user: FileUser, maxTotalBytes: number) {
+    async checkForSending(ids: string[], user: FileUser, maxTotalBytes: number): Promise<string[]> {
         const unique = [...new Set(ids)];
         const infos = await Promise.all(unique.map((id) => this.info(id, user)));
         if (infos.reduce((sum, f) => sum + f.size, 0) > maxTotalBytes) {
             throw new ValidationError("Attachments can be at most 20 MB in total");
         }
+        return unique;
+    }
+
+    async readForSending(ids: string[], user: FileUser, maxTotalBytes: number) {
+        const unique = await this.checkForSending(ids, user, maxTotalBytes);
         return Promise.all(unique.map((id) => this.read(id, user)));
     }
 }

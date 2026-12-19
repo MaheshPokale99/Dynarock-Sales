@@ -15,9 +15,8 @@ interface ErrorBody {
     error?: { message?: string; status?: string; errors?: { reason?: string }[] };
 }
 
-// Thin fetch client for the Gmail REST API; retries 429 and 5xx with backoff.
 export const createGmailApi: GmailApiFactory = (accessToken) => {
-    async function call<T>(path: string, init: RequestInit = {}): Promise<T> {
+    async function call<T>(path: string, init: RequestInit = {}, idempotent = true): Promise<T> {
         for (let attempt = 1; ; attempt++) {
             const res = await fetch(`${BASE}${path}`, {
                 ...init,
@@ -30,7 +29,7 @@ export const createGmailApi: GmailApiFactory = (accessToken) => {
             });
             if (res.ok) return (res.status === 204 ? undefined : await res.json()) as T;
 
-            const retryable = res.status === 429 || res.status >= 500;
+            const retryable = res.status === 429 || (idempotent && res.status >= 500);
             if (retryable && attempt < MAX_ATTEMPTS) {
                 await sleep(500 * 2 ** attempt);
                 continue;
@@ -47,7 +46,11 @@ export const createGmailApi: GmailApiFactory = (accessToken) => {
     const api: GmailApi = {
         getProfile: () => call("/profile"),
         send: (raw, threadId) =>
-            call("/messages/send", { method: "POST", body: JSON.stringify(threadId ? { raw, threadId } : { raw }) }),
+            call(
+                "/messages/send",
+                { method: "POST", body: JSON.stringify(threadId ? { raw, threadId } : { raw }) },
+                false,
+            ),
         getMessage: (id) => call<GmailMessage>(`/messages/${id}?format=full`),
         listHistory: (startHistoryId, pageToken) => {
             const q = new URLSearchParams({ startHistoryId, historyTypes: "messageAdded" });

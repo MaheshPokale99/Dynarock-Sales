@@ -1,4 +1,5 @@
-import type { UserRole, UserStatus } from "./user.model.js";
+import type { Preferences } from "./preferences.js";
+import type { SignatureDoc, UserRole, UserStatus } from "./user.model.js";
 
 export interface User {
     id: string;
@@ -7,6 +8,12 @@ export interface User {
     role: UserRole;
     status: UserStatus;
     signatureHtml: string;
+    signatures: SignatureDoc[];
+    defaultSignatureId: string | null;
+    designation: string;
+    phone: string;
+    avatar: string;
+    preferences: Preferences;
     invitedBy: string | null;
     lastLoginAt: Date | null;
     createdAt: Date;
@@ -18,7 +25,7 @@ export interface UserWithSecret extends User {
     lockedUntil: Date | null;
 }
 
-export interface TeamMember extends User {
+export interface TeamMember extends Omit<User, "preferences" | "signatures"> {
     invite: { expiresAt: Date; expired: boolean } | null;
 }
 

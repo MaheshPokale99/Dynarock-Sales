@@ -13,13 +13,13 @@ import { useLogin, useMe } from "@/hooks/use-auth";
 import { errorMessage } from "@/lib/api";
 import { AuthLayout } from "./auth-layout";
 
-// Only allow redirects inside the app.
-const safeNext = (next: string | null) => (next?.startsWith("/") && !next.startsWith("//") ? next : HOME_PATH);
+const safeNext = (next: string | null, home: string) =>
+    next?.startsWith("/") && !next.startsWith("//") && !next.startsWith("/\\") ? next : home;
 
 export function LoginPage() {
     const router = useRouter();
-    const next = safeNext(useSearchParams().get("next"));
     const { data: me } = useMe();
+    const next = safeNext(useSearchParams().get("next"), me?.preferences.landingPage ?? HOME_PATH);
     const login = useLogin();
     const [email, setEmail] = useState("");
     const [password, setPassword] = useState("");
@@ -30,7 +30,7 @@ export function LoginPage() {
 
     const submit = (e: React.FormEvent) => {
         e.preventDefault();
-        login.mutate({ email, password }, { onSuccess: () => router.replace(next) });
+        login.mutate({ email: email.trim(), password });
     };
 
     return (

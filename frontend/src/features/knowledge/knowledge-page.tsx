@@ -5,6 +5,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { ConfirmDelete } from "@/components/common/confirm-delete";
 import { EmptyState, ErrorState, PageHeader } from "@/components/common/page-header";
+import { SearchField } from "@/components/common/search-field";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -27,6 +28,7 @@ import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { useDeleteKnowledge, useKnowledge, useSaveKnowledge } from "@/hooks/use-ai";
 import { useMe } from "@/hooks/use-auth";
+import { useUrlParams } from "@/hooks/use-url-params";
 import { errorMessage, type KnowledgeCategory, type KnowledgeEntry } from "@/lib/api";
 import { CONTACT_ROLE_LABELS, KNOWLEDGE_CATEGORY_LABELS, options } from "@/lib/labels";
 
@@ -174,13 +176,18 @@ export function KnowledgePage() {
     const isAdmin = me?.role === "admin";
     const knowledge = useKnowledge();
     const remove = useDeleteKnowledge();
+    const { get, set } = useUrlParams();
+    const q = get("q").toLowerCase();
+    const facts = (knowledge.data ?? []).filter(
+        (k) => !q || `${k.name} ${k.summary} ${k.details}`.toLowerCase().includes(q),
+    );
     const [editing, setEditing] = useState<{ entry: KnowledgeEntry | null } | null>(null);
 
     return (
         <>
             <PageHeader
                 title="Knowledge"
-                description="Dynarock product facts. The AI writes only from these, so a wrong fact here means a wrong email."
+                description="Product facts. The AI writes only from these, so a wrong fact here means a wrong email."
                 actions={
                     isAdmin && (
                         <Button onClick={() => setEditing({ entry: null })}>
@@ -190,25 +197,33 @@ export function KnowledgePage() {
                     )
                 }
             />
+            <SearchField
+                key={q}
+                value={get("q")}
+                onSearch={(v) => set({ q: v || null })}
+                placeholder="Search facts"
+                label="Search facts"
+                className="mb-4"
+            />
             {knowledge.isError ? (
                 <ErrorState message={errorMessage(knowledge.error)} onRetry={() => void knowledge.refetch()} />
             ) : knowledge.isPending ? (
-                <Skeleton className="h-80 rounded-xl" />
+                <Skeleton className="h-80 rounded-lg" />
             ) : knowledge.data.length === 0 ? (
                 <EmptyState
                     icon={BookOpen}
                     title="No facts yet"
-                    description="Restart the API to load the dynarock.in facts, or add your own."
+                    description="Add what the AI may say about your product."
                 />
+            ) : facts.length === 0 ? (
+                <EmptyState icon={BookOpen} title="No matching facts" description="Try another search." />
             ) : (
-                <div className="space-y-8">
-                    {ORDER.filter((cat) => knowledge.data.some((k) => k.category === cat)).map((cat) => (
+                <div className="space-y-5">
+                    {ORDER.filter((cat) => facts.some((k) => k.category === cat)).map((cat) => (
                         <section key={cat}>
-                            <h2 className="mb-3 text-sm font-medium text-muted-foreground">
-                                {KNOWLEDGE_CATEGORY_LABELS[cat]}
-                            </h2>
+                            <h2 className="mb-2 text-sm font-semibold">{KNOWLEDGE_CATEGORY_LABELS[cat]}</h2>
                             <div className="grid gap-3 md:grid-cols-2">
-                                {knowledge.data
+                                {facts
                                     .filter((k) => k.category === cat)
                                     .map((k) => (
                                         <Card key={k.id} size="sm" className={k.active ? undefined : "opacity-60"}>

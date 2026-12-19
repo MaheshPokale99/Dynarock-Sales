@@ -1,11 +1,10 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { api, ApiError, type User } from "@/lib/api";
+import { api, ApiError, type ProfileInput, type User } from "@/lib/api";
 
 export const meKey = ["me"] as const;
 
-// Signed-in user, or null when signed out.
 export function useMe() {
     return useQuery({
         queryKey: meKey,
@@ -53,7 +52,7 @@ export function useLogout() {
 export function useUpdateProfile() {
     const qc = useQueryClient();
     return useMutation({
-        mutationFn: api.auth.updateProfile,
+        mutationFn: (body: ProfileInput) => api.auth.updateProfile(body),
         onSuccess: (user) => {
             qc.setQueryData(meKey, user);
             void qc.invalidateQueries({ queryKey: ["team"] });
@@ -65,3 +64,16 @@ export const useChangePassword = () =>
     useMutation({
         mutationFn: ({ current, next }: { current: string; next: string }) => api.auth.changePassword(current, next),
     });
+
+const sessionsKey = ["sessions"] as const;
+
+export const useSessions = () => useQuery({ queryKey: sessionsKey, queryFn: api.auth.sessions });
+
+export function useEndSession() {
+    const qc = useQueryClient();
+    return useMutation({
+        mutationFn: (id: string | "others") =>
+            id === "others" ? api.auth.endOtherSessions() : api.auth.endSession(id),
+        onSuccess: () => qc.invalidateQueries({ queryKey: sessionsKey }),
+    });
+}

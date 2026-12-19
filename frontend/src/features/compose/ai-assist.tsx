@@ -1,213 +1,300 @@
 "use client";
 
-import { ChevronDown, Sparkles, Wand2 } from "lucide-react";
+import { Sparkles, TriangleAlert } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
+import { OptionSelect } from "@/components/common/option-select";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import {
-    DropdownMenu,
-    DropdownMenuContent,
-    DropdownMenuGroup,
-    DropdownMenuItem,
-    DropdownMenuLabel,
-    DropdownMenuSeparator,
-    DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
+    Dialog,
+    DialogContent,
+    DialogDescription,
+    DialogFooter,
+    DialogHeader,
+    DialogTitle,
+} from "@/components/ui/dialog";
 import { Field, FieldLabel } from "@/components/ui/field";
+import { Input } from "@/components/ui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Spinner } from "@/components/ui/spinner";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useAiStatus } from "@/hooks/use-ai";
+import { useWorkspace } from "@/hooks/use-workspace";
 import { api, errorMessage, type RewriteAction, type Tone } from "@/lib/api";
 import { options, TONE_LABELS } from "@/lib/labels";
+import { plainText } from "@/lib/mail-format";
+import { SafeHtml } from "./safe-html";
 
 const REWRITES: { action: RewriteAction; label: string }[] = [
+    { action: "grammar", label: "Proofread" },
     { action: "improve", label: "Improve" },
     { action: "shorten", label: "Shorten" },
     { action: "formal", label: "More formal" },
     { action: "friendly", label: "Friendlier" },
     { action: "demo_cta", label: "Add a demo request" },
-    { action: "grammar", label: "Fix grammar" },
 ];
 
 const EXAMPLES = [
-    "Intro email to the principal about our fees and attendance modules",
-    "Follow up on the demo we did last week and ask for a decision",
+    "Introduce our fees and attendance modules to the principal",
+    "Follow up on last week’s demo and ask for a decision",
     "Thank them and suggest a 20-minute demo next week",
 ];
 
-export interface AiResult {
+interface AiResult {
     subject?: string;
     html: string;
     warnings: string[];
 }
 
-// AI Write (from an instruction) and Rewrite (the current draft) for Compose.
 export function AiAssist({
     to,
     threadId,
     getBody,
-    onResult,
+    onApply,
 }: {
     to: string[];
     threadId?: string;
     getBody: () => string;
-    onResult: (result: AiResult) => void;
+    onApply: (result: AiResult, how: "replace" | "append") => void;
 }) {
     const { data: status } = useAiStatus();
+    const { data: workspace } = useWorkspace();
     const [open, setOpen] = useState(false);
+    const [tab, setTab] = useState<"write" | "rewrite">("write");
     const [instruction, setInstruction] = useState("");
-    const [tone, setTone] = useState<Tone>("professional");
-    const [busy, setBusy] = useState<"write" | "rewrite" | null>(null);
+    const [change, setChange] = useState("");
+    const [tone, setTone] = useState<Tone | null>(null);
+    const [busy, setBusy] = useState(false);
+    const [review, setReview] = useState<{ before: string; result: AiResult; retry: () => void } | null>(null);
+    const chosenTone = tone ?? workspace?.ai.defaultTone ?? "professional";
+    const hasText = open && Boolean(plainText(getBody()));
 
     if (status && !status.enabled) {
         return (
-            <Tooltip>
-                <TooltipTrigger render={<span tabIndex={0} />}>
-                    <Button type="button" variant="ghost" size="sm" disabled>
-                        <Sparkles data-icon="inline-start" />
-                        AI
-                    </Button>
-                </TooltipTrigger>
-                <TooltipContent>Add GEMINI_API_KEY to the server to turn on AI writing</TooltipContent>
-            </Tooltip>
+            <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                disabled
+                title="AI writing is off. An admin can turn it on by adding a Gemini key to the server."
+            >
+                <Sparkles data-icon="inline-start" />
+                AI
+            </Button>
         );
     }
 
-    const write = async () => {
-        setBusy("write");
+    const run = async (request: () => Promise<AiResult>) => {
+        setBusy(true);
         try {
-            const result = await api.ai.compose({ instruction, to, threadId, tone });
-            onResult(result);
+            const result = await request();
+            const before = getBody();
             setOpen(false);
-            setInstruction("");
+            if (plainText(before)) setReview({ before, result, retry: () => void run(request) });
+            else {
+                onApply(result, "replace");
+                toast.success("Draft written. Read it before sending.");
+            }
         } catch (e) {
-            toast.error(errorMessage(e));
+            toast.error("AI couldn’t finish", { description: errorMessage(e) });
         } finally {
-            setBusy(null);
+            setBusy(false);
         }
     };
 
-    const rewrite = async (action: RewriteAction) => {
+    const write = () => {
+        if (instruction.trim().length < 3) return;
+        void run(() => api.ai.compose({ instruction: instruction.trim(), to, threadId, tone: chosenTone }));
+    };
+    const rewrite = (action: RewriteAction) => {
         const html = getBody();
-        if (!html.replace(/<[^>]+>/g, "").trim()) {
-            toast.error("Write something first, or use AI Write.");
-            return;
-        }
-        setBusy("rewrite");
-        try {
-            onResult(await api.ai.rewrite({ html, action }));
-        } catch (e) {
-            toast.error(errorMessage(e));
-        } finally {
-            setBusy(null);
-        }
+        void run(() =>
+            api.ai.rewrite({ html, action, ...(action === "custom" ? { instruction: change.trim() } : {}) }),
+        );
+    };
+    const apply = (how: "replace" | "append") => {
+        if (!review) return;
+        onApply(review.result, how);
+        setReview(null);
     };
 
     return (
-        <div className="flex items-center">
-            <Popover open={open} onOpenChange={setOpen}>
-                <PopoverTrigger render={<Button type="button" variant="ghost" size="sm" disabled={busy !== null} />}>
-                    {busy === "write" ? <Spinner data-icon="inline-start" /> : <Sparkles data-icon="inline-start" />}
-                    AI Write
+        <>
+            <Popover
+                open={open}
+                onOpenChange={(next) => {
+                    if (next) setTab(plainText(getBody()) ? "rewrite" : "write");
+                    setOpen(next);
+                }}
+            >
+                <PopoverTrigger render={<Button type="button" variant="ghost" size="sm" disabled={busy} />}>
+                    {busy ? <Spinner data-icon="inline-start" /> : <Sparkles data-icon="inline-start" />}
+                    {busy ? "Writing…" : "AI"}
                 </PopoverTrigger>
-                <PopoverContent className="w-[min(24rem,calc(100vw-2rem))]" side="top" align="start">
-                    <form
-                        className="space-y-3"
-                        onSubmit={(e) => {
-                            e.preventDefault();
-                            if (instruction.trim().length >= 3) void write();
-                        }}
-                    >
-                        <Field>
-                            <FieldLabel htmlFor="ai-instruction">What should the email say?</FieldLabel>
-                            <Textarea
-                                id="ai-instruction"
-                                rows={3}
-                                className="field-sizing-fixed h-24 max-h-24 min-h-24 resize-none overflow-y-auto"
-                                value={instruction}
-                                onChange={(e) => setInstruction(e.target.value)}
-                                onKeyDown={(e) => {
-                                    if (
-                                        e.key === "Enter" &&
-                                        (e.ctrlKey || e.metaKey) &&
-                                        instruction.trim().length >= 3
-                                    ) {
+                <PopoverContent className="w-[min(25rem,calc(100vw-2rem))]" side="top" align="start">
+                    <Tabs value={tab} onValueChange={(v) => setTab(v as typeof tab)}>
+                        <TabsList className="w-full">
+                            <TabsTrigger value="write">Write for me</TabsTrigger>
+                            <TabsTrigger value="rewrite" disabled={!hasText}>
+                                Improve my draft
+                            </TabsTrigger>
+                        </TabsList>
+                        <TabsContent value="write" className="space-y-3 pt-2">
+                            <Field className="gap-1.5">
+                                <FieldLabel htmlFor="ai-instruction">What should the email say?</FieldLabel>
+                                <Textarea
+                                    id="ai-instruction"
+                                    className="field-sizing-fixed h-20 resize-none"
+                                    value={instruction}
+                                    onChange={(e) => setInstruction(e.target.value)}
+                                    onKeyDown={(e) => {
+                                        if (e.key !== "Enter" || !(e.ctrlKey || e.metaKey)) return;
                                         e.preventDefault();
                                         e.stopPropagation();
-                                        void write();
-                                    }
-                                }}
-                                placeholder={EXAMPLES[0]}
-                                autoFocus
-                            />
-                        </Field>
-                        <div className="flex flex-wrap gap-1">
-                            {EXAMPLES.slice(1).map((ex) => (
-                                <button
-                                    key={ex}
+                                        write();
+                                    }}
+                                    placeholder="Say it in a line or two"
+                                    autoFocus
+                                />
+                            </Field>
+                            <div className="flex flex-wrap gap-1">
+                                {EXAMPLES.map((ex) => (
+                                    <Button
+                                        key={ex}
+                                        type="button"
+                                        variant="outline"
+                                        size="xs"
+                                        className="h-auto py-1 text-left font-normal whitespace-normal text-muted-foreground"
+                                        onClick={() => setInstruction(ex)}
+                                    >
+                                        {ex}
+                                    </Button>
+                                ))}
+                            </div>
+                            <div className="flex items-center gap-2">
+                                <OptionSelect
+                                    value={chosenTone}
+                                    onChange={setTone}
+                                    options={options(TONE_LABELS)}
+                                    label="Tone"
+                                    size="sm"
+                                    className="flex-1"
+                                />
+                                <Button
                                     type="button"
-                                    onClick={() => setInstruction(ex)}
-                                    className="rounded-full border px-2 py-0.5 text-left text-xs text-muted-foreground hover:bg-muted hover:text-foreground"
+                                    size="sm"
+                                    onClick={write}
+                                    disabled={busy || instruction.trim().length < 3}
                                 >
-                                    {ex}
-                                </button>
-                            ))}
-                        </div>
-                        <div className="flex items-center gap-2">
-                            <Select value={tone} onValueChange={(v) => setTone(v as Tone)} items={options(TONE_LABELS)}>
-                                <SelectTrigger size="sm" className="flex-1" aria-label="Tone">
-                                    <SelectValue />
-                                </SelectTrigger>
-                                <SelectContent>
-                                    {options(TONE_LABELS).map((o) => (
-                                        <SelectItem key={o.value} value={o.value}>
-                                            {o.label}
-                                        </SelectItem>
-                                    ))}
-                                </SelectContent>
-                            </Select>
-                            <Button type="submit" size="sm" disabled={busy !== null || instruction.trim().length < 3}>
-                                {busy === "write" && <Spinner data-icon="inline-start" />}
-                                Write
-                            </Button>
-                        </div>
-                        <p className="text-xs text-muted-foreground">
-                            Uses the contact, the conversation and the Knowledge base. Always read it before sending.
-                        </p>
-                    </form>
+                                    {busy && <Spinner data-icon="inline-start" />}
+                                    Write
+                                </Button>
+                            </div>
+                        </TabsContent>
+                        <TabsContent value="rewrite" className="space-y-3 pt-2">
+                            <div className="grid grid-cols-2 gap-1.5">
+                                {REWRITES.map((r) => (
+                                    <Button
+                                        key={r.action}
+                                        type="button"
+                                        variant="outline"
+                                        size="sm"
+                                        disabled={busy}
+                                        onClick={() => rewrite(r.action)}
+                                    >
+                                        {r.label}
+                                    </Button>
+                                ))}
+                            </div>
+                            <form
+                                className="flex gap-2"
+                                onSubmit={(e) => {
+                                    e.preventDefault();
+                                    e.stopPropagation();
+                                    if (change.trim().length >= 3) rewrite("custom");
+                                }}
+                            >
+                                <Input
+                                    value={change}
+                                    onChange={(e) => setChange(e.target.value)}
+                                    placeholder="Or describe the change"
+                                    aria-label="Describe the change"
+                                />
+                                <Button type="submit" disabled={busy || change.trim().length < 3}>
+                                    Go
+                                </Button>
+                            </form>
+                        </TabsContent>
+                    </Tabs>
+                    <p className="text-xs text-muted-foreground">
+                        Uses the contact, this conversation and your Knowledge base. Nothing is sent or replaced until
+                        you say so.
+                    </p>
                 </PopoverContent>
             </Popover>
-            <DropdownMenu>
-                <DropdownMenuTrigger
-                    render={
-                        <Button
-                            type="button"
-                            variant="ghost"
-                            size="sm"
-                            disabled={busy !== null}
-                            aria-label="Rewrite with AI"
-                        />
-                    }
-                >
-                    {busy === "rewrite" ? <Spinner data-icon="inline-start" /> : <Wand2 data-icon="inline-start" />}
-                    Rewrite
-                    <ChevronDown className="size-3" aria-hidden />
-                </DropdownMenuTrigger>
-                <DropdownMenuContent side="top" align="start" className="min-w-44">
-                    <DropdownMenuGroup>
-                        <DropdownMenuLabel>Rewrite the draft</DropdownMenuLabel>
-                        <DropdownMenuSeparator />
-                        {REWRITES.map((r) => (
-                            <DropdownMenuItem key={r.action} onClick={() => void rewrite(r.action)}>
-                                {r.label}
-                            </DropdownMenuItem>
-                        ))}
-                    </DropdownMenuGroup>
-                </DropdownMenuContent>
-            </DropdownMenu>
-        </div>
+
+            <Dialog open={review !== null} onOpenChange={(next) => !next && setReview(null)}>
+                <DialogContent className="flex max-h-[90svh] flex-col sm:max-w-4xl">
+                    <DialogHeader>
+                        <DialogTitle>Review the AI version</DialogTitle>
+                        <DialogDescription>Your draft stays as it is until you choose.</DialogDescription>
+                    </DialogHeader>
+                    {review && (
+                        <>
+                            <div className="grid min-h-0 flex-1 gap-3 overflow-y-auto md:grid-cols-2">
+                                <Version title="Your draft" html={review.before} muted />
+                                <Version title="AI version" html={review.result.html} />
+                            </div>
+                            <AiWarnings warnings={review.result.warnings} />
+                        </>
+                    )}
+                    <DialogFooter className="sm:justify-between">
+                        <Button variant="ghost" onClick={() => setReview(null)}>
+                            Keep my draft
+                        </Button>
+                        <div className="flex flex-col-reverse gap-2 sm:flex-row">
+                            <Button variant="outline" onClick={() => review?.retry()} disabled={busy}>
+                                {busy && <Spinner data-icon="inline-start" />}
+                                Try again
+                            </Button>
+                            <Button variant="outline" onClick={() => apply("append")} disabled={busy}>
+                                Add below
+                            </Button>
+                            <Button onClick={() => apply("replace")} disabled={busy}>
+                                Replace my draft
+                            </Button>
+                        </div>
+                    </DialogFooter>
+                </DialogContent>
+            </Dialog>
+        </>
+    );
+}
+
+function Version({ title, html, muted }: { title: string; html: string; muted?: boolean }) {
+    return (
+        <section className="flex min-h-0 flex-col rounded-lg border">
+            <h3 className="border-b px-3 py-1.5 text-xs font-semibold text-muted-foreground">{title}</h3>
+            <SafeHtml html={html} className={muted ? "opacity-75" : undefined} />
+        </section>
+    );
+}
+
+export function AiWarnings({ warnings, className }: { warnings: string[]; className?: string }) {
+    if (warnings.length === 0) return null;
+    return (
+        <Alert className={className}>
+            <TriangleAlert className="text-warning" aria-hidden />
+            <AlertTitle>Check before sending</AlertTitle>
+            <AlertDescription>
+                <ul className="list-disc pl-4">
+                    {warnings.map((w) => (
+                        <li key={w}>{w}</li>
+                    ))}
+                </ul>
+            </AlertDescription>
+        </Alert>
     );
 }

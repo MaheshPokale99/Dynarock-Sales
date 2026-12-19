@@ -6,12 +6,21 @@ import type { AppEnv } from "../../common/http/app-env.js";
 import { parseBody, parseParams } from "../../common/http/request.js";
 import { emailAddress, idParams } from "../../common/http/schemas.js";
 import type { Models } from "../../database/models.js";
-import { currentAuth, requireAuth } from "../auth/auth.middleware.js";
+import { currentAuth, requireAuth, requireRole } from "../auth/auth.middleware.js";
 import type { ContactDoc } from "../contacts/contact.model.js";
 import type { OrganizationDoc } from "../organizations/organization.model.js";
 import type { User } from "../users/users.types.js";
 
-export const TEMPLATE_CATEGORIES = ["intro", "follow_up", "demo", "proposal", "other"] as const;
+export const TEMPLATE_CATEGORIES = [
+    "intro",
+    "follow_up",
+    "demo",
+    "proposal",
+    "meeting",
+    "onboarding",
+    "thank_you",
+    "other",
+] as const;
 type TemplateCategory = (typeof TEMPLATE_CATEGORIES)[number];
 
 export interface TemplateDoc {
@@ -39,6 +48,7 @@ export const templateSchema = new Schema<TemplateDoc>(
 );
 templateSchema.index({ category: 1, name: 1 });
 
+const FIRST_RUN_TEMPLATES = 4;
 const STARTER_TEMPLATES: Pick<TemplateDoc, "name" | "category" | "subject" | "html">[] = [
     {
         name: "Intro to a principal",
@@ -63,6 +73,42 @@ const STARTER_TEMPLATES: Pick<TemplateDoc, "name" | "category" | "subject" | "ht
         category: "proposal",
         subject: "Dynarock proposal for {{organization.name}}",
         html: "<p>Dear {{contact.firstName}},</p><p>Please find our proposal attached. It covers the modules we discussed and the onboarding plan for {{organization.name}}.</p><p>I'm happy to walk you through it on a short call whenever convenient.</p>",
+    },
+    {
+        name: "Intro to an IT head",
+        category: "intro",
+        subject: "Fewer systems to maintain at {{organization.name}}",
+        html: "<p>Hi {{contact.firstName}},</p><p>I'm {{sender.firstName}} from Dynarock. Most campus IT teams we meet look after separate ERP, LMS, attendance and fee tools, each with its own logins and support calls.</p><p>Dynarock brings these into one platform, and our team handles the data migration with you.</p><p>Could I show you how it would fit your current setup in a 20-minute call?</p>",
+    },
+    {
+        name: "Gentle follow-up",
+        category: "follow_up",
+        subject: "Following up on my last email",
+        html: "<p>Hi {{contact.firstName}},</p><p>I wanted to check whether you had a chance to look at my earlier email about Dynarock for {{organization.name}}.</p><p>If someone else handles campus software, I'd be grateful if you could point me to them.</p>",
+    },
+    {
+        name: "Last follow-up",
+        category: "follow_up",
+        subject: "Should I close this for now?",
+        html: "<p>Hi {{contact.firstName}},</p><p>I haven't heard back, so I'll assume the timing isn't right and won't keep writing.</p><p>If campus software comes up later at {{organization.name}}, just reply to this email and I'll pick it up from here.</p>",
+    },
+    {
+        name: "Demo confirmation",
+        category: "meeting",
+        subject: "Confirmed: Dynarock demo for {{organization.name}}",
+        html: "<p>Hi {{contact.firstName}},</p><p>Thank you, our demo is confirmed.</p><ul><li><strong>Date and time:</strong> [add date and time]</li><li><strong>Where:</strong> [add meeting link]</li><li><strong>Length:</strong> about 20 minutes, plus questions</li></ul><p>If a colleague from admissions, accounts or IT would like to join, please forward this email to them.</p>",
+    },
+    {
+        name: "Migration plan",
+        category: "onboarding",
+        subject: "Getting {{organization.name}} started on Dynarock",
+        html: "<p>Dear {{contact.firstName}},</p><p>Welcome to Dynarock. Here is how we get started:</p><ol><li>You share your current student, staff and fee data with us.</li><li>We import it and check it together with your team.</li><li>We train the people who will use each module.</li><li>You go live module by module, at your pace.</li></ol><p>Who should we work with on your side for the first step?</p>",
+    },
+    {
+        name: "Thank you for choosing us",
+        category: "thank_you",
+        subject: "Thank you from the Dynarock team",
+        html: "<p>Dear {{contact.firstName}},</p><p>Thank you for choosing Dynarock for {{organization.name}}. We look forward to working with you and your team.</p><p>Whenever you need anything, reply to this email and I'll take care of it.</p>",
     },
 ];
 
@@ -125,7 +171,7 @@ export class TemplatesService {
     }
 
     // Fills the template for the first recipient and counts the use.
-    async render(user: User, id: string, to: string[]) {
+    async render(user: User, id: string, to: string[], track = true) {
         const template = Types.ObjectId.isValid(id)
             ? await this.models.Template.findById(id).lean<TemplateDoc>()
             : null;
@@ -144,8 +190,10 @@ export class TemplatesService {
             "organization.city": org?.city ?? "",
             "sender.name": user.name,
             "sender.firstName": firstName(user.name),
+            "sender.designation": user.designation ?? "",
+            "sender.phone": user.phone ?? "",
         };
-        await this.models.Template.updateOne({ _id: template._id }, { $inc: { usageCount: 1 } });
+        if (track) await this.models.Template.updateOne({ _id: template._id }, { $inc: { usageCount: 1 } });
         return {
             subject: fillTemplate(template.subject, values, false),
             html: fillTemplate(template.html, values, true),
@@ -154,8 +202,16 @@ export class TemplatesService {
 
     async seedIfEmpty(): Promise<number> {
         if ((await this.models.Template.countDocuments()) > 0) return 0;
-        await this.models.Template.insertMany(STARTER_TEMPLATES);
-        return STARTER_TEMPLATES.length;
+        const first = STARTER_TEMPLATES.slice(0, FIRST_RUN_TEMPLATES);
+        await this.models.Template.insertMany(first);
+        return first.length;
+    }
+
+    async addMissingStarters(): Promise<{ added: number }> {
+        const existing = new Set((await this.models.Template.distinct("name")).map((n) => n.toLowerCase()));
+        const missing = STARTER_TEMPLATES.filter((t) => !existing.has(t.name.toLowerCase()));
+        if (missing.length) await this.models.Template.insertMany(missing);
+        return { added: missing.length };
     }
 
     // Admins edit any template; others only their own.
@@ -177,7 +233,10 @@ const templateBody = z.object({
     html: z.string().min(1, "is required").max(200_000),
 });
 type TemplateInput = z.infer<typeof templateBody>;
-const renderBody = z.object({ to: z.array(emailAddress).max(50).default([]) });
+const renderBody = z.object({
+    to: z.array(emailAddress).max(50).default([]),
+    track: z.boolean().default(true),
+});
 
 export class TemplatesController {
     constructor(private readonly service: TemplatesService) {}
@@ -202,16 +261,18 @@ export class TemplatesController {
 
     render = async (c: Context<AppEnv>) => {
         const { user } = currentAuth(c);
-        return c.json(
-            await this.service.render(user, parseParams(c, idParams).id, (await parseBody(c, renderBody)).to),
-        );
+        const { to, track } = await parseBody(c, renderBody);
+        return c.json(await this.service.render(user, parseParams(c, idParams).id, to, track));
     };
+
+    addStarters = async (c: Context<AppEnv>) => c.json(await this.service.addMissingStarters());
 }
 
 export const createTemplatesRoutes = (controller: TemplatesController) =>
     new Hono<AppEnv>()
         .get("/", requireAuth, controller.list)
         .post("/", requireAuth, controller.create)
+        .post("/starters", requireRole("admin"), controller.addStarters)
         .patch("/:id", requireAuth, controller.update)
         .delete("/:id", requireAuth, controller.remove)
         .post("/:id/render", requireAuth, controller.render);

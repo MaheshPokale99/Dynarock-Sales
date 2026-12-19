@@ -1,29 +1,12 @@
 import type { Address, ComposeMode, Message } from "@/lib/api";
+import { formatFull, formatListTime } from "@/lib/format";
 
 export const displayName = (a: Address) => a.name || a.email.split("@")[0] || a.email;
 
 export const isEmail = (s: string) => /^[^\s@<>(),;:"]+@[^\s@<>(),;:"]+\.[^\s@<>(),;:"]+$/.test(s);
 
-// "14:05" today, "19 Nov" this year, "19/11/25" otherwise.
-export function listTime(iso: string) {
-    const d = new Date(iso);
-    const now = new Date();
-    if (d.toDateString() === now.toDateString()) {
-        return d.toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" });
-    }
-    if (d.getFullYear() === now.getFullYear()) return d.toLocaleDateString("en-IN", { day: "numeric", month: "short" });
-    return d.toLocaleDateString("en-IN", { day: "2-digit", month: "2-digit", year: "2-digit" });
-}
-
-export const fullTime = (iso: string) =>
-    new Date(iso).toLocaleString("en-IN", {
-        weekday: "short",
-        day: "numeric",
-        month: "short",
-        year: "numeric",
-        hour: "numeric",
-        minute: "2-digit",
-    });
+export const listTime = (iso: string) => formatListTime(iso);
+export const fullTime = (iso: string) => formatFull(iso);
 
 export function fileSize(bytes: number) {
     if (bytes < 1024) return `${bytes} B`;
@@ -31,8 +14,18 @@ export function fileSize(bytes: number) {
     return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
 }
 
-const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-const label = (a: Address) => (a.name ? `${esc(a.name)} &lt;${esc(a.email)}&gt;` : esc(a.email));
+export const plainText = (html: string) =>
+    html
+        .replace(/<(style|script)\b[\s\S]*?<\/\1>/gi, " ")
+        .replace(/<[^>]+>/g, " ")
+        .replace(/&nbsp;/g, " ")
+        .replace(/&lt;/g, "<")
+        .replace(/&gt;/g, ">")
+        .replace(/&quot;/g, '"')
+        .replace(/&#39;/g, "'")
+        .replace(/&amp;/g, "&")
+        .replace(/\s+/g, " ")
+        .trim();
 
 export function subjectFor(mode: ComposeMode, subject: string) {
     if (mode === "new") return "";
@@ -40,19 +33,51 @@ export function subjectFor(mode: ComposeMode, subject: string) {
     return subject.toLowerCase().startsWith(prefix.toLowerCase()) ? subject : `${prefix} ${subject}`;
 }
 
-// Quoted original appended under a reply or forward.
-export function quoteHtml(mode: ComposeMode, m: Message) {
-    if (mode === "forward") {
-        return `<br><div class="ds-quote">---------- Forwarded message ---------<br>From: ${label(m.from)}<br>Date: ${esc(fullTime(m.sentAt))}<br>Subject: ${esc(m.subject)}<br>To: ${m.to.map(label).join(", ")}<br><br>${m.html}</div>`;
-    }
-    return `<br><div class="ds-quote"><div>On ${esc(fullTime(m.sentAt))}, ${label(m.from)} wrote:</div><blockquote style="margin:0 0 0 .8ex;border-left:1px solid #ccc;padding-left:1ex">${m.html}</blockquote></div>`;
-}
-
 export function replyRecipients(mode: ComposeMode, m: Message, mailbox: string): { to: string[]; cc: string[] } {
     if (mode === "forward" || mode === "new") return { to: [], cc: [] };
-    const others = (list: Address[]) => list.map((a) => a.email).filter((e) => e !== mailbox);
-    const to = m.direction === "inbound" ? [m.from.email] : others(m.to);
+    const own = mailbox.toLowerCase();
+    const others = (list: Address[]) => [...new Set(list.map((a) => a.email.toLowerCase()))].filter((e) => e !== own);
+    const to = m.direction === "inbound" ? [m.from.email.toLowerCase()] : others(m.to);
     if (mode === "reply") return { to, cc: [] };
-    const allTo = [...new Set([...to, ...(m.direction === "inbound" ? others(m.to) : [])])];
+    const allTo = m.direction === "inbound" ? [...new Set([...to, ...others(m.to)])] : to;
     return { to: allTo, cc: others(m.cc).filter((e) => !allTo.includes(e)) };
+}
+
+export const replyAllCount = (m: Message, mailbox: string) => {
+    const { to, cc } = replyRecipients("reply_all", m, mailbox);
+    return to.length + cc.length;
+};
+
+export function parseAddresses(text: string): Address[] {
+    const found: Address[] = [];
+    const parts: string[] = [];
+    let current = "";
+    let quoted = false;
+    let angle = false;
+    for (const ch of text) {
+        if (ch === '"') quoted = !quoted;
+        else if (ch === "<") angle = true;
+        else if (ch === ">") angle = false;
+        if (!quoted && !angle && /[,;\n\r\t]/.test(ch)) {
+            parts.push(current);
+            current = "";
+        } else current += ch;
+    }
+    parts.push(current);
+
+    for (const part of parts.map((p) => p.trim()).filter(Boolean)) {
+        const named = /^(.*?)<\s*([^<>]+?)\s*>\s*$/.exec(part);
+        if (named) {
+            found.push({ name: named[1]!.replace(/["']/g, "").trim(), email: named[2]!.toLowerCase() });
+            continue;
+        }
+        const words = part.split(/\s+/);
+        const emails = words.filter(isEmail);
+        if (emails.length === 0) found.push({ name: "", email: part.replace(/\s+/g, "").toLowerCase() });
+        else if (emails.length === 1 && words.length > 1) {
+            const name = words.filter((w) => !isEmail(w)).join(" ");
+            found.push({ name: name.replace(/["'()-]/g, "").trim(), email: emails[0]!.toLowerCase() });
+        } else for (const email of emails) found.push({ name: "", email: email.toLowerCase() });
+    }
+    return found;
 }

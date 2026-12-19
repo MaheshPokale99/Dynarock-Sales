@@ -2,6 +2,7 @@ import type {
     ContactRole,
     ContactStage,
     ContactStatus,
+    ThreadState,
     Intent,
     KnowledgeCategory,
     TemplateCategory,
@@ -55,6 +56,12 @@ export const KNOWLEDGE_CATEGORY_LABELS: Record<KnowledgeCategory, string> = {
     case_study: "Case study",
 };
 
+export const THREAD_STATE_LABELS: Record<ThreadState, string> = {
+    needs_reply: "Needs reply",
+    awaiting_reply: "Waiting for them",
+    closed: "Closed",
+};
+
 export const ROLE_LABELS: Record<UserRole, string> = { admin: "Admin", sales_rep: "Sales rep" };
 
 export const STATUS_LABELS: Record<UserStatus, string> = {
@@ -87,7 +94,6 @@ export const STAGE_LABELS: Record<ContactStage, string> = {
     lost: "Lost",
 };
 
-// Dot colour per stage (semantic tokens only).
 export const STAGE_TONE: Record<ContactStage, string> = {
     new: "bg-muted-foreground/50",
     contacted: "bg-info",
@@ -136,5 +142,16 @@ export const TEMPLATE_CATEGORY_LABELS: Record<TemplateCategory, string> = {
     follow_up: "Follow-up",
     demo: "Demo",
     proposal: "Proposal",
+    meeting: "Meeting",
+    onboarding: "Onboarding",
+    thank_you: "Thank you",
     other: "Other",
+};
+
+export const STOP_REASONS: Record<"replied" | "unsubscribed" | "bounced" | "manual" | "failed", string> = {
+    replied: "the client replied",
+    unsubscribed: "the contact can’t be emailed",
+    bounced: "the email bounced",
+    manual: "a team member stopped them",
+    failed: "sending kept failing",
 };

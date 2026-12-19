@@ -5,11 +5,8 @@ export interface Segment {
     label: string;
     value: number;
     color: string;
-    // Text colour inside the block (white, or near-black on light fills).
     ink?: string;
 }
-
-// One whole split into parts: tall bar with shares inside, legend in block order.
 export function SegmentedBar({ segments, label }: { segments: Segment[]; label: string }) {
     const total = segments.reduce((s, x) => s + x.value, 0);
     if (total === 0) return <p className="py-2 text-sm text-muted-foreground">Nothing to show yet.</p>;

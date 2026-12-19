@@ -48,6 +48,7 @@ export interface ContactDoc {
     status: ContactStatus;
     source: ContactSource;
     tags: string[];
+    aliases: string[];
     notes: string;
     lastContactedAt: Date | null;
     lastRepliedAt: Date | null;
@@ -71,6 +72,7 @@ export const contactSchema = new Schema<ContactDoc>(
         status: { type: String, enum: CONTACT_STATUSES, default: "active" },
         source: { type: String, enum: CONTACT_SOURCES, default: "manual" },
         tags: { type: [String], default: [] },
+        aliases: { type: [String], default: [] },
         notes: { type: String, default: "" },
         lastContactedAt: { type: Date, default: null },
         lastRepliedAt: { type: Date, default: null },
@@ -85,3 +87,5 @@ contactSchema.index({ stage: 1, updatedAt: -1 });
 contactSchema.index({ organizationId: 1 });
 contactSchema.index({ ownerId: 1 });
 contactSchema.index({ updatedAt: -1 });
+contactSchema.index({ aliases: 1 });
+contactSchema.index({ tags: 1 });

@@ -1,55 +1,52 @@
 "use client";
 
+import { useQuery } from "@tanstack/react-query";
 import type { Editor } from "@tiptap/react";
-import { FileText, Paperclip, Send, Trash2, TriangleAlert, X } from "lucide-react";
+import { ALargeSmall, CloudAlert, ExternalLink, Eye, Paperclip, Send, Trash2 } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { toast } from "sonner";
-import { Alert, AlertAction, AlertDescription, AlertTitle } from "@/components/ui/alert";
-import { Badge } from "@/components/ui/badge";
+import { IconButton } from "@/components/common/icon-button";
+import {
+    AlertDialog,
+    AlertDialogAction,
+    AlertDialogCancel,
+    AlertDialogContent,
+    AlertDialogDescription,
+    AlertDialogFooter,
+    AlertDialogHeader,
+    AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useMe } from "@/hooks/use-auth";
 import { useAutomationSettings, useSequences } from "@/hooks/use-automation";
-import { useSendEmail } from "@/hooks/use-mail";
-import { api, errorMessage, type ComposeMode, type DraftAttachment } from "@/lib/api";
+import { threadQuery, useSendEmail } from "@/hooks/use-mail";
+import { usePreferences } from "@/hooks/use-preferences";
+import { useWorkspace } from "@/hooks/use-workspace";
+import { errorMessage, type DraftAttachment, type EmailFormat, type SendInput } from "@/lib/api";
 import { whenLabel } from "@/lib/datetime";
-import { fileSize, isEmail } from "@/lib/mail-format";
+import { useDevice } from "@/lib/device-store";
+import { displayName, isEmail, plainText } from "@/lib/mail-format";
+import { stripLegacySignature } from "@/lib/signature";
 import { cn } from "@/lib/utils";
-import { AiAssist, type AiResult } from "./ai-assist";
-import { EmailPreview } from "./email-preview";
+import { AiAssist, AiWarnings } from "./ai-assist";
+import { AttachmentTray } from "./attachment-tray";
+import { useCompose } from "./compose-provider";
+import { MAX_TOTAL_BYTES, type ComposeInit, type DraftBody } from "./compose-types";
+import { DraftSaver } from "./draft-saver";
+import { EmailPreviewDialog } from "./email-preview";
 import { RecipientInput } from "./recipient-input";
-import { RichEditor } from "./rich-editor";
-import { FollowUpToggle, ScheduleMenu, type FollowUpChoice } from "./send-options";
+import { EditorToolbar, RichEditor } from "./rich-editor";
+import { FollowUpMenu, FormatMenu, ScheduleMenu, SignatureMenu } from "./send-options";
 import { TemplatePicker } from "./template-picker";
+import { useUploads } from "./use-uploads";
 
-export interface ComposeInit {
-    mode: ComposeMode;
-    threadId?: string;
-    replyToMessageId?: string;
-    to?: string[];
-    cc?: string[];
-    bcc?: string[];
-    subject?: string;
-    bodyHtml?: string;
-    quoteHtml?: string;
-    draftId?: string;
-    attachments?: DraftAttachment[];
-}
+const MENTIONS_FILE = /\b(attach(ed|ment|ments|ing)?|enclosed|brochure is here|pfa)\b/i;
 
-const AUTOSAVE_MS = 1500;
-const MAX_TOTAL_BYTES = 20 * 1024 * 1024;
-
-export const withSignature = (signatureHtml: string) =>
-    `<p></p>${signatureHtml ? `<p>--<br>${signatureHtml}</p>` : ""}`;
-
-const SIGNATURE_MARK = "<p>--<br>";
-
-// Separates what the user wrote from the signature block added by withSignature.
-export function splitSignature(html: string) {
-    const at = html.lastIndexOf(SIGNATURE_MARK);
-    return at < 0 ? { body: html, signature: "" } : { body: html.slice(0, at), signature: html.slice(at) };
+interface PendingSend {
+    sendAt?: string;
+    issues: string[];
 }
 
 export function ComposeForm({
@@ -57,15 +54,25 @@ export function ComposeForm({
     variant,
     onDone,
     onSubjectChange,
+    onPopOut,
 }: {
     init: ComposeInit;
     variant: "window" | "inline";
     onDone: () => void;
     onSubjectChange?: (subject: string) => void;
+    onPopOut?: (init: ComposeInit) => void;
 }) {
     const router = useRouter();
+    const compose = useCompose();
     const { data: me } = useMe();
+    const preferences = usePreferences();
+    const { data: workspace } = useWorkspace();
+    const { data: plans } = useSequences();
+    const { data: automation } = useAutomationSettings();
     const send = useSendEmail();
+
+    const isReply = init.mode === "reply" || init.mode === "reply_all";
+    const hasSource = init.mode !== "new" && Boolean(init.threadId);
 
     const [to, setTo] = useState(init.to ?? []);
     const [cc, setCc] = useState(init.cc ?? []);
@@ -73,361 +80,526 @@ export function ComposeForm({
     const [showCc, setShowCc] = useState((init.cc?.length ?? 0) > 0);
     const [showBcc, setShowBcc] = useState((init.bcc?.length ?? 0) > 0);
     const [subject, setSubject] = useState(init.subject ?? "");
-    const [initialHtml] = useState(init.bodyHtml ?? withSignature(me?.signatureHtml ?? ""));
+    const [initialHtml] = useState(() => stripLegacySignature(init.bodyHtml ?? ""));
     const [html, setHtml] = useState(initialHtml);
-    const [includeQuote, setIncludeQuote] = useState(Boolean(init.quoteHtml));
+    const [includeQuote, setIncludeQuote] = useState(init.includeQuote ?? hasSource);
     const [attachments, setAttachments] = useState<DraftAttachment[]>(init.attachments ?? []);
-    const [uploading, setUploading] = useState(0);
-    const [draftId, setDraftId] = useState(init.draftId);
-    const [saveState, setSaveState] = useState<"idle" | "saving" | "saved">(init.draftId ? "saved" : "idle");
-    const { data: plans } = useSequences();
-    const { data: automation } = useAutomationSettings();
-    const activePlans = (plans ?? []).filter((p) => p.active);
-    const defaultPlanId = automation?.defaultSequenceId ?? activePlans[0]?.id ?? null;
-    // On by default for brand-new emails: no reply means an automatic follow-up.
-    const [followUp, setFollowUp] = useState<FollowUpChoice>({ enabled: init.mode === "new", planId: null });
+    const [pickedForward, setPickedForward] = useState<number[] | null>(init.forwardAttachments ?? null);
+    const [pickedFormat, setPickedFormat] = useState<EmailFormat | null>(init.format ?? null);
+    const [pickedSignature, setPickedSignature] = useState<string | null | undefined>(init.signatureId);
+    const [pickedPlan, setPickedPlan] = useState<string | null | undefined>(undefined);
     const [editor, setEditor] = useState<Editor | null>(null);
+    const [formatting, setFormatting] = useDevice("dynarock.compose.toolbar", true);
     const [aiWarnings, setAiWarnings] = useState<string[]>([]);
+    const [confirm, setConfirm] = useState<PendingSend | null>(null);
+    const [preview, setPreview] = useState<SendInput | null>(null);
+    const [dragging, setDragging] = useState(false);
+    const [dirty, setDirty] = useState(Boolean(init.touched));
     const fileInput = useRef<HTMLInputElement>(null);
-    const dirty = useRef(false);
-    const sent = useRef(false);
+    const attempt = useRef({ snapshot: "", token: "" });
 
-    // AI text replaces the body; the signature stays underneath.
-    // Replaces the body (keeping the signature) and fills an empty subject.
-    const applyBody = (bodyHtml: string, newSubject?: string) => {
-        const { signature } = splitSignature(html);
-        const next = `${bodyHtml}${signature}`;
-        editor?.commands.setContent(next, { emitUpdate: false });
-        dirty.current = true;
-        setHtml(next);
-        if (newSubject && !subject.trim()) setSubject(newSubject);
-    };
+    const [saver] = useState(() => new DraftSaver(me?.id ?? "unknown", init.draftId ?? null));
+    const saveStatus = useSyncExternalStore(saver.subscribe, saver.getStatus, saver.getStatus);
 
-    const applyAi = (result: AiResult) => {
-        applyBody(result.html, result.subject);
-        setAiWarnings(result.warnings);
-        if (result.warnings.length === 0) toast.success("AI draft ready. Read it before sending.");
-    };
+    const thread = useQuery({ ...threadQuery(init.threadId ?? ""), enabled: hasSource });
+    const source =
+        thread.data?.messages.find((m) => m.id === init.replyToMessageId) ?? thread.data?.messages.at(-1) ?? null;
+    const originalFiles = init.mode === "forward" ? (source?.attachments ?? []) : [];
+    const forwarded = init.mode === "forward" ? (pickedForward ?? originalFiles.map((a) => a.index)) : [];
 
-    useEffect(() => onSubjectChange?.(subject), [subject, onSubjectChange]);
+    const signatures = me?.signatures ?? [];
+    const defaultSignature = isReply && !preferences.signatureOnReplies ? null : (me?.defaultSignatureId ?? null);
+    const signatureId = pickedSignature === undefined ? defaultSignature : pickedSignature;
+    const preferredFormat =
+        preferences.emailFormat === "workspace"
+            ? (workspace?.email.defaultFormat ?? "branded")
+            : preferences.emailFormat;
+    const format = pickedFormat ?? (init.mode === "new" ? preferredFormat : "simple");
 
-    const draftRef = useRef(init.draftId);
-    const lastSaved = useRef("");
-    const saving = useRef<Promise<unknown>>(Promise.resolve());
-    useEffect(() => {
-        if (!dirty.current || sent.current) return;
-        const timer = setTimeout(() => {
-            const body = { mode: init.mode, threadId: init.threadId ?? null, to, cc, bcc, subject, html, attachments };
-            const snapshot = JSON.stringify(body);
-            saving.current = saving.current.then(async () => {
-                if (sent.current || snapshot === lastSaved.current) return;
-                setSaveState("saving");
-                try {
-                    const id = draftRef.current;
-                    const d = id ? await api.drafts.update(id, body) : await api.drafts.create(body);
-                    lastSaved.current = snapshot;
-                    draftRef.current = d.id;
-                    if (!sent.current) {
-                        setDraftId(d.id);
-                        setSaveState("saved");
-                    }
-                } catch {
-                    setSaveState("idle");
-                }
-            });
-        }, AUTOSAVE_MS);
-        return () => clearTimeout(timer);
-    }, [to, cc, bcc, subject, html, attachments, init.mode, init.threadId]);
+    const activePlans = (plans ?? []).filter((p) => p.active && p.steps.length > 0);
+    const defaultPlan =
+        activePlans.find((p) => p.id === automation?.defaultSequenceId)?.id ?? activePlans[0]?.id ?? null;
+    const planId =
+        init.mode === "forward"
+            ? null
+            : pickedPlan === undefined
+              ? init.mode === "new" && preferences.followUpDefault === "on"
+                  ? defaultPlan
+                  : null
+              : pickedPlan;
+
+    const uploads = useUploads((file) => {
+        setDirty(true);
+        setAttachments((list) => [...list, file]);
+    });
+
+    const totalBytes =
+        attachments.reduce((sum, a) => sum + a.size, 0) +
+        originalFiles.filter((a) => forwarded.includes(a.index)).reduce((sum, a) => sum + a.size, 0);
 
     const touch =
         <T,>(setter: (v: T) => void) =>
         (v: T) => {
-            dirty.current = true;
+            setDirty(true);
             setter(v);
         };
 
-    const totalBytes = attachments.reduce((s, a) => s + a.size, 0);
+    const body: DraftBody = {
+        mode: init.mode,
+        threadId: init.threadId ?? null,
+        replyToMessageId: init.replyToMessageId ?? null,
+        to,
+        cc,
+        bcc,
+        subject: subject.slice(0, 300),
+        html,
+        attachments,
+        format: pickedFormat,
+        signatureId: signatureId,
+        includeQuote,
+        forwardAttachments: forwarded,
+    };
+    const snapshot = JSON.stringify(body);
 
-    const addFiles = async (files: FileList | null) => {
-        if (!files) return;
-        for (const file of Array.from(files)) {
-            if (totalBytes + file.size > MAX_TOTAL_BYTES) {
-                toast.error(`${file.name} is too big. Attachments can be 20 MB in total.`);
-                continue;
-            }
-            setUploading((n) => n + 1);
-            try {
-                const stored = await api.files.upload(file);
-                dirty.current = true;
-                setAttachments((list) => [
-                    ...list,
-                    { fileId: stored.id, filename: stored.filename, mimeType: stored.mimeType, size: stored.size },
-                ]);
-            } catch (e) {
-                toast.error(`${file.name}: ${errorMessage(e)}`);
-            } finally {
-                setUploading((n) => n - 1);
-            }
-        }
+    useEffect(() => {
+        if (dirty) saver.update(JSON.parse(snapshot) as DraftBody);
+    }, [dirty, snapshot, saver]);
+
+    useEffect(() => {
+        const flush = () => void saver.flush();
+        const onHide = () => document.visibilityState === "hidden" && flush();
+        document.addEventListener("visibilitychange", onHide);
+        window.addEventListener("online", flush);
+        return () => {
+            document.removeEventListener("visibilitychange", onHide);
+            window.removeEventListener("online", flush);
+            flush();
+        };
+    }, [saver]);
+
+    useEffect(() => onSubjectChange?.(subject), [subject, onSubjectChange]);
+
+    const setBodyHtml = (next: string) => {
+        editor?.commands.setContent(next, { emitUpdate: false });
+        setHtml(next);
+        setDirty(true);
+    };
+
+    const applyText = (next: { html: string; subject?: string }, how: "replace" | "append", done: string) => {
+        const before = { html, subject };
+        setBodyHtml(how === "append" && plainText(html) ? `${html}${next.html}` : next.html);
+        if (next.subject && !subject.trim()) setSubject(next.subject);
+        toast.success(done, {
+            action: {
+                label: "Undo",
+                onClick: () => {
+                    setBodyHtml(before.html);
+                    setSubject(before.subject);
+                },
+            },
+        });
+    };
+
+    const addFiles = (files: File[]) => {
+        uploads.add(files, totalBytes, attachments.length + forwarded.length);
         if (fileInput.current) fileInput.current.value = "";
     };
 
-    const invalid = [...to, ...cc, ...bcc].filter((e) => !isEmail(e));
-    const canSend = [...to, ...cc, ...bcc].length > 0 && invalid.length === 0 && uploading === 0 && !send.isPending;
+    const recipients = [...to, ...cc, ...bcc];
+    const invalid = recipients.filter((e) => !isEmail(e));
 
-    const submit = (sendAt?: string) => {
-        if (!canSend) {
-            if (invalid.length) toast.error(`Fix these addresses first: ${invalid.join(", ")}`);
-            else if (![...to, ...cc, ...bcc].length) toast.error("Add at least one recipient");
+    const sendInput = (): SendInput => ({
+        mode: init.mode,
+        threadId: init.threadId,
+        replyToMessageId: init.replyToMessageId,
+        to,
+        cc,
+        bcc,
+        subject,
+        html,
+        attachmentFileIds: attachments.map((a) => a.fileId),
+        format,
+        signatureId,
+        includeQuote: hasSource && includeQuote,
+        forwardAttachments: forwarded,
+    });
+
+    const request = ({ sendAt, ask = false }: { sendAt?: string; ask?: boolean } = {}) => {
+        if (send.isPending) return;
+        if (recipients.length === 0) {
+            toast.error("Add at least one recipient");
             return;
         }
-        const planId = followUp.enabled ? (followUp.planId ?? defaultPlanId) : null;
-        const sentDraftId = draftRef.current;
+        if (invalid.length > 0) {
+            toast.error("Check the recipients", {
+                description: `${invalid.join(", ")} isn’t a complete email address.`,
+            });
+            return;
+        }
+        if (uploads.busy) {
+            toast.error("Wait for the attachments to finish uploading");
+            return;
+        }
+        if (totalBytes > MAX_TOTAL_BYTES) {
+            toast.error("The attachments are over 20 MB in total", {
+                description: "Remove a file or share a link instead.",
+            });
+            return;
+        }
+        const issues: string[] = [];
+        if (uploads.items.some((i) => i.error)) issues.push("A file didn’t upload and won’t be included.");
+        if (preferences.remindSubject && init.mode === "new" && !subject.trim()) issues.push("There’s no subject.");
+        if (!plainText(html) && init.mode !== "forward") issues.push("The message is empty.");
+        if (
+            preferences.remindAttachment &&
+            attachments.length + forwarded.length === 0 &&
+            MENTIONS_FILE.test(`${subject} ${plainText(html)}`)
+        )
+            issues.push("You mention an attachment, but nothing is attached.");
+        if (issues.length > 0 || ask || preferences.confirmSend) setConfirm({ sendAt, issues });
+        else void deliver(sendAt);
+    };
+
+    const deliver = async (sendAt?: string) => {
+        setConfirm(null);
+        await saver.flush();
+        const input: SendInput = {
+            ...sendInput(),
+            draftId: saver.draftId ?? undefined,
+            followUp: planId ? { sequenceId: planId } : null,
+            sendAt,
+            undoSeconds: !sendAt && preferences.undoSeconds > 0 ? preferences.undoSeconds : undefined,
+        };
+        const key = JSON.stringify(input);
+        if (attempt.current.snapshot !== key) attempt.current = { snapshot: key, token: crypto.randomUUID() };
         send.mutate(
-            {
-                mode: init.mode,
-                threadId: init.threadId,
-                replyToMessageId: init.replyToMessageId,
-                to,
-                cc,
-                bcc,
-                subject,
-                html: `<div style="font-family:Arial,Helvetica,sans-serif;font-size:14px;line-height:1.5">${html}${includeQuote && init.quoteHtml ? init.quoteHtml : ""}</div>`,
-                attachmentFileIds: attachments.map((a) => a.fileId),
-                draftId: sentDraftId,
-                followUp: planId ? { sequenceId: planId } : null,
-                sendAt,
-            },
+            { ...input, clientToken: attempt.current.token },
             {
                 onSuccess: (result) => {
-                    sent.current = true;
-                    void saving.current.then(() => {
-                        if (draftRef.current && draftRef.current !== sentDraftId)
-                            void api.drafts.remove(draftRef.current).catch(() => undefined);
-                    });
-                    if (result.scheduled && result.sendAt) {
+                    void saver.finish();
+                    if (result.undoable && result.scheduledId && result.sendAt) {
+                        compose.hold({
+                            scheduledId: result.scheduledId,
+                            sendAt: result.sendAt,
+                            recipients,
+                            followUps: Boolean(planId),
+                            isNew: init.mode === "new",
+                            restore: {
+                                ...init,
+                                to,
+                                cc,
+                                bcc,
+                                subject,
+                                bodyHtml: html,
+                                attachments,
+                                format: pickedFormat,
+                                signatureId,
+                                includeQuote,
+                                forwardAttachments: forwarded,
+                                draftId: saver.draftId ?? undefined,
+                                touched: true,
+                            },
+                        });
+                    } else if (result.scheduled && result.sendAt) {
                         toast.success(`Scheduled for ${whenLabel(result.sendAt)}`, {
-                            action: { label: "Follow-ups", onClick: () => router.push("/follow-ups") },
+                            action: { label: "View", onClick: () => router.push("/follow-ups?tab=later") },
                         });
                     } else {
-                        toast.success(planId ? "Email sent · follow-ups scheduled" : "Email sent", {
-                            action:
-                                init.mode === "new" && result.threadId
-                                    ? { label: "View", onClick: () => router.push(`/inbox?t=${result.threadId}`) }
-                                    : undefined,
-                        });
+                        toast.success(planId ? "Email sent, follow-ups scheduled" : "Email sent");
                     }
                     onDone();
                 },
-                onError: (e) => toast.error(errorMessage(e)),
+                onError: (e) =>
+                    toast.error("Not sent. Your draft is safe.", { description: errorMessage(e), duration: 10_000 }),
             },
         );
     };
 
     const discard = () => {
-        sent.current = true;
-        void saving.current.then(() => {
-            if (draftRef.current) void api.drafts.remove(draftRef.current).catch(() => undefined);
-        });
+        const restore: ComposeInit = {
+            ...init,
+            to,
+            cc,
+            bcc,
+            subject,
+            bodyHtml: html,
+            attachments,
+            draftId: undefined,
+            format: pickedFormat,
+            signatureId,
+            includeQuote,
+            forwardAttachments: forwarded,
+            touched: true,
+        };
+        const worthKeeping = Boolean(plainText(html) || attachments.length);
+        void saver.discard();
         onDone();
+        if (worthKeeping) toast("Draft discarded", { action: { label: "Undo", onClick: () => compose.open(restore) } });
     };
+
+    const popOut = async () => {
+        await saver.flush();
+        await saver.finish();
+        onPopOut?.({
+            ...init,
+            to,
+            cc,
+            bcc,
+            subject,
+            bodyHtml: html,
+            attachments,
+            format: pickedFormat,
+            signatureId,
+            includeQuote,
+            forwardAttachments: forwarded,
+            draftId: saver.draftId ?? undefined,
+        });
+    };
+
+    const statusText = {
+        idle: "",
+        saving: "Saving…",
+        saved: dirty || init.draftId ? "Saved" : "",
+        failed: "Not saved, retrying",
+    }[saveStatus];
 
     return (
         <div
-            className={cn("flex min-h-0 flex-1 flex-col", variant === "inline" && "rounded-xl border bg-card")}
+            className={cn(
+                "relative flex min-h-0 flex-1 flex-col bg-card",
+                variant === "inline" && "rounded-lg border shadow-sm",
+            )}
             onKeyDown={(e) => {
-                if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
+                if (!(e.ctrlKey || e.metaKey)) return;
+                if (e.key === "Enter") {
                     e.preventDefault();
-                    submit();
+                    request({ ask: true });
+                } else if (e.shiftKey && e.key.toLowerCase() === "p") {
+                    e.preventDefault();
+                    setPreview(sendInput());
                 }
             }}
+            onDragOver={(e) => {
+                if (!e.dataTransfer.types.includes("Files")) return;
+                e.preventDefault();
+                setDragging(true);
+            }}
+            onDragLeave={(e) => {
+                if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDragging(false);
+            }}
+            onDrop={(e) => {
+                if (e.dataTransfer.files.length === 0) return;
+                e.preventDefault();
+                setDragging(false);
+                addFiles(Array.from(e.dataTransfer.files));
+            }}
         >
+            {dragging && (
+                <div className="pointer-events-none absolute inset-2 z-20 flex items-center justify-center rounded-lg border-2 border-dashed border-info bg-card/90 text-sm font-medium">
+                    Drop files to attach
+                </div>
+            )}
             <RecipientInput
                 label="To"
                 value={to}
                 onChange={touch(setTo)}
-                autoFocus={init.mode === "new" || init.mode === "forward"}
+                autoFocus={to.length === 0}
                 trailing={
-                    <div className="flex shrink-0 gap-1 pt-1 text-xs text-muted-foreground">
+                    <div className="flex shrink-0 items-center gap-0.5">
                         {!showCc && (
-                            <button
-                                type="button"
-                                className="hover:text-foreground hover:underline"
-                                onClick={() => setShowCc(true)}
-                            >
+                            <Button type="button" variant="ghost" size="xs" onClick={() => setShowCc(true)}>
                                 Cc
-                            </button>
+                            </Button>
                         )}
                         {!showBcc && (
-                            <button
-                                type="button"
-                                className="hover:text-foreground hover:underline"
-                                onClick={() => setShowBcc(true)}
-                            >
+                            <Button type="button" variant="ghost" size="xs" onClick={() => setShowBcc(true)}>
                                 Bcc
-                            </button>
+                            </Button>
+                        )}
+                        {onPopOut && (
+                            <IconButton label="Open in a window" size="icon-xs" onClick={() => void popOut()}>
+                                <ExternalLink aria-hidden />
+                            </IconButton>
                         )}
                     </div>
                 }
             />
-            {showCc && <RecipientInput label="Cc" value={cc} onChange={touch(setCc)} />}
-            {showBcc && <RecipientInput label="Bcc" value={bcc} onChange={touch(setBcc)} />}
-            {variant === "window" || init.mode === "forward" ? (
+            {showCc && <RecipientInput label="Cc" value={cc} onChange={touch(setCc)} autoFocus={!init.cc?.length} />}
+            {showBcc && (
+                <RecipientInput label="Bcc" value={bcc} onChange={touch(setBcc)} autoFocus={!init.bcc?.length} />
+            )}
+            {(variant === "window" || !isReply) && (
                 <input
-                    className="border-b bg-transparent px-3 py-2 text-sm outline-none placeholder:text-muted-foreground"
+                    className="border-b bg-transparent px-3 py-1.5 text-sm font-medium outline-none placeholder:font-normal placeholder:text-muted-foreground"
                     placeholder="Subject"
+                    maxLength={300}
                     value={subject}
                     onChange={(e) => touch(setSubject)(e.target.value)}
                     aria-label="Subject"
                 />
-            ) : null}
+            )}
 
             <RichEditor
-                className={variant === "window" ? "min-h-0 flex-1" : "max-h-96"}
+                className={variant === "window" ? "flex-1" : "max-h-[45svh]"}
                 initialHtml={initialHtml}
                 onChange={touch(setHtml)}
                 onEditor={setEditor}
-                autoFocus={init.mode === "reply" || init.mode === "reply_all"}
+                autoFocus={to.length > 0}
+                toolbar={false}
+                onFiles={addFiles}
             />
 
-            {aiWarnings.length > 0 && (
-                <Alert className="mx-3 mb-2 w-auto border-warning/50">
-                    <TriangleAlert className="text-warning" aria-hidden />
-                    <AlertTitle>Check before sending</AlertTitle>
-                    <AlertDescription>
-                        <ul className="list-disc pl-4">
-                            {aiWarnings.map((w) => (
-                                <li key={w}>{w}</li>
-                            ))}
-                        </ul>
-                    </AlertDescription>
-                    <AlertAction>
-                        <Button
-                            type="button"
-                            variant="ghost"
-                            size="icon-xs"
-                            onClick={() => setAiWarnings([])}
-                            aria-label="Dismiss"
-                        >
-                            <X aria-hidden />
-                        </Button>
-                    </AlertAction>
-                </Alert>
-            )}
-
-            {(attachments.length > 0 || uploading > 0 || init.quoteHtml) && (
-                <div className="flex flex-wrap items-center gap-1.5 border-t px-3 py-2">
-                    {attachments.map((a) => (
-                        <Badge key={a.fileId} variant="outline" className="h-7 gap-1.5 pr-1 font-normal">
-                            <FileText className="size-3.5" aria-hidden />
-                            <span className="max-w-40 truncate">{a.filename}</span>
-                            <span className="text-muted-foreground">{fileSize(a.size)}</span>
-                            <button
-                                type="button"
-                                className="rounded-full p-0.5 hover:bg-foreground/10"
-                                onClick={() => touch(setAttachments)(attachments.filter((x) => x.fileId !== a.fileId))}
-                                aria-label={`Remove ${a.filename}`}
-                            >
-                                <X className="size-3" aria-hidden />
-                            </button>
-                        </Badge>
-                    ))}
-                    {uploading > 0 && (
-                        <Badge variant="outline" className="h-7 gap-1.5 font-normal">
-                            <Spinner className="size-3.5" /> Uploading…
-                        </Badge>
-                    )}
-                    {init.quoteHtml && (
-                        <Button
-                            type="button"
-                            variant="ghost"
-                            size="xs"
-                            className="ml-auto text-muted-foreground"
-                            onClick={() => setIncludeQuote((v) => !v)}
-                        >
-                            {includeQuote
-                                ? init.mode === "forward"
-                                    ? "Original message included"
-                                    : "Quoted text included · remove"
-                                : "Quoted text removed · add back"}
-                        </Button>
-                    )}
+            {hasSource && (
+                <div className="flex items-center gap-2 px-3 pb-1.5 text-xs text-muted-foreground">
+                    <span className="min-w-0 truncate">
+                        {includeQuote
+                            ? source
+                                ? `${init.mode === "forward" ? "Includes the original message from" : "Includes earlier messages from"} ${displayName(source.from)}`
+                                : "Includes the original message"
+                            : "Sending without the earlier messages"}
+                    </span>
+                    <Button
+                        type="button"
+                        variant="link"
+                        size="xs"
+                        className="h-5 px-0"
+                        onClick={() => touch(setIncludeQuote)(!includeQuote)}
+                    >
+                        {includeQuote ? "Leave out" : "Include"}
+                    </Button>
                 </div>
             )}
 
-            {init.mode !== "forward" && (
-                <FollowUpToggle
-                    value={followUp}
-                    onChange={setFollowUp}
-                    plans={activePlans}
-                    defaultPlanId={defaultPlanId}
-                />
-            )}
+            <AiWarnings warnings={aiWarnings} className="mx-3 mb-2 w-auto" />
 
-            <div className="flex flex-wrap items-center gap-1 border-t px-2 py-2">
-                <div className="flex">
+            <AttachmentTray
+                files={attachments}
+                uploads={uploads.items}
+                original={originalFiles}
+                forwarded={forwarded}
+                totalBytes={totalBytes}
+                onRemove={(fileId) => touch(setAttachments)(attachments.filter((a) => a.fileId !== fileId))}
+                onCancel={uploads.cancel}
+                onRetry={uploads.retry}
+                onForwarded={touch(setPickedForward)}
+            />
+
+            {formatting && editor && <EditorToolbar editor={editor} />}
+
+            <div className="flex flex-wrap items-center gap-x-0.5 border-t px-2 py-0.5">
+                {init.mode !== "forward" && (
+                    <FollowUpMenu planId={planId} onChange={setPickedPlan} plans={activePlans} />
+                )}
+                <FormatMenu format={format} onChange={touch(setPickedFormat)} />
+                <SignatureMenu signatures={signatures} value={signatureId} onChange={touch(setPickedSignature)} />
+            </div>
+
+            <div className="flex items-center gap-0.5 border-t px-2 py-1.5">
+                <div className="mr-1 flex">
                     <Button
                         type="button"
-                        className="rounded-r-none"
-                        onClick={() => submit()}
-                        disabled={send.isPending || uploading > 0}
+                        className="rounded-r-none px-3.5"
+                        onClick={() => request()}
+                        disabled={send.isPending}
                     >
                         {send.isPending ? <Spinner data-icon="inline-start" /> : <Send data-icon="inline-start" />}
                         Send
                     </Button>
-                    <ScheduleMenu onPick={(at) => submit(at)} disabled={send.isPending || uploading > 0} />
+                    <ScheduleMenu onPick={(sendAt) => request({ sendAt })} disabled={send.isPending} />
                 </div>
-                <EmailPreview html={html} disabled={send.isPending} />
+                <IconButton
+                    label={formatting ? "Hide formatting" : "Show formatting"}
+                    size="icon"
+                    onClick={() => setFormatting(!formatting)}
+                    aria-pressed={formatting}
+                    className={cn(formatting && "bg-muted")}
+                >
+                    <ALargeSmall aria-hidden />
+                </IconButton>
                 <input
                     ref={fileInput}
                     type="file"
                     multiple
                     className="hidden"
-                    onChange={(e) => void addFiles(e.target.files)}
+                    onChange={(e) => addFiles(Array.from(e.target.files ?? []))}
+                    aria-label="Choose files"
+                    tabIndex={-1}
                 />
-                <Tooltip>
-                    <TooltipTrigger
-                        render={
-                            <Button
-                                type="button"
-                                variant="ghost"
-                                size="icon"
-                                aria-label="Attach files"
-                                onClick={() => fileInput.current?.click()}
-                            />
-                        }
-                    >
-                        <Paperclip aria-hidden />
-                    </TooltipTrigger>
-                    <TooltipContent>Attach files (20 MB total)</TooltipContent>
-                </Tooltip>
+                <IconButton label="Attach files (20 MB total)" size="icon" onClick={() => fileInput.current?.click()}>
+                    <Paperclip aria-hidden />
+                </IconButton>
                 <TemplatePicker
                     to={to}
-                    onPick={(t) => {
-                        applyBody(t.html, t.subject);
-                        toast.success("Template inserted");
-                    }}
+                    onPick={(t) => applyText(t, plainText(html) ? "append" : "replace", "Template added")}
                 />
                 <AiAssist
                     to={to}
                     threadId={init.threadId}
-                    getBody={() => splitSignature(html).body}
-                    onResult={applyAi}
+                    getBody={() => html}
+                    onApply={(result, how) => {
+                        applyText(result, how, "AI text added. Read it before sending.");
+                        setAiWarnings(result.warnings);
+                    }}
                 />
-                <span className="ml-auto pr-1 text-xs text-muted-foreground" aria-live="polite">
-                    {saveState === "saving" ? "Saving…" : saveState === "saved" ? "Draft saved" : ""}
-                </span>
-                <Tooltip>
-                    <TooltipTrigger
-                        render={
-                            <Button type="button" variant="ghost" size="icon" aria-label="Discard" onClick={discard} />
-                        }
-                    >
-                        <Trash2 aria-hidden />
-                    </TooltipTrigger>
-                    <TooltipContent>Discard{draftId ? " draft" : ""}</TooltipContent>
-                </Tooltip>
+                <IconButton label="Preview" shortcut="Ctrl Shift P" size="icon" onClick={() => setPreview(sendInput())}>
+                    <Eye aria-hidden />
+                </IconButton>
+                <button
+                    type="button"
+                    className={cn(
+                        "ml-auto flex min-w-0 items-center gap-1 truncate pr-1 text-xs text-muted-foreground",
+                        saveStatus === "failed" ? "text-destructive" : "pointer-events-none",
+                    )}
+                    onClick={() => void saver.flush()}
+                    tabIndex={saveStatus === "failed" ? 0 : -1}
+                    title={saveStatus === "failed" ? "Kept on this computer. Click to try again now." : undefined}
+                    aria-live="polite"
+                >
+                    {saveStatus === "failed" && <CloudAlert className="size-3.5 shrink-0" aria-hidden />}
+                    <span className="truncate">{statusText}</span>
+                </button>
+                <IconButton label="Discard draft" size="icon" onClick={discard}>
+                    <Trash2 aria-hidden />
+                </IconButton>
             </div>
+
+            <EmailPreviewDialog input={preview} onClose={() => setPreview(null)} />
+
+            <AlertDialog open={confirm !== null} onOpenChange={(open) => !open && setConfirm(null)}>
+                <AlertDialogContent>
+                    <AlertDialogHeader>
+                        <AlertDialogTitle>
+                            {confirm?.issues.length
+                                ? confirm.sendAt
+                                    ? "Schedule anyway?"
+                                    : "Send anyway?"
+                                : confirm?.sendAt
+                                  ? "Schedule this email?"
+                                  : "Send this email?"}
+                        </AlertDialogTitle>
+                        <AlertDialogDescription render={<div />}>
+                            {confirm && confirm.issues.length > 0 && (
+                                <ul className="mb-2 list-disc space-y-1 pl-4 text-left text-foreground">
+                                    {confirm.issues.map((i) => (
+                                        <li key={i}>{i}</li>
+                                    ))}
+                                </ul>
+                            )}
+                            <p className="text-left [overflow-wrap:anywhere]">
+                                To {recipients.slice(0, 4).join(", ")}
+                                {recipients.length > 4 ? ` and ${recipients.length - 4} more` : ""}
+                                {confirm?.sendAt ? `, ${whenLabel(confirm.sendAt)}` : ""}.
+                            </p>
+                        </AlertDialogDescription>
+                    </AlertDialogHeader>
+                    <AlertDialogFooter>
+                        <AlertDialogCancel>Keep editing</AlertDialogCancel>
+                        <AlertDialogAction onClick={() => void deliver(confirm?.sendAt)}>
+                            {confirm?.sendAt ? "Schedule" : "Send"}
+                        </AlertDialogAction>
+                    </AlertDialogFooter>
+                </AlertDialogContent>
+            </AlertDialog>
         </div>
     );
 }

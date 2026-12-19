@@ -33,12 +33,12 @@ export const useScheduled = (p: { status?: ScheduledStatus; kind?: "follow_up" |
 export const useScheduledCounts = () =>
     useQuery({ queryKey: automationKeys.counts, queryFn: api.automation.counts, refetchInterval: 60_000 });
 
-// Follow-up changes also change threads (states, new messages).
 function useRefresh() {
     const qc = useQueryClient();
     return () => {
         void qc.invalidateQueries({ queryKey: automationKeys.all });
         void qc.invalidateQueries({ queryKey: ["threads"] });
+        void qc.invalidateQueries({ queryKey: ["analytics", "today"] });
     };
 }
 
@@ -59,8 +59,17 @@ export const useEnrollmentAction = () =>
 
 export const useEditScheduled = () =>
     useAutomationMutation(
-        ({ id, ...body }: { id: string; subject?: string; html?: string; to?: string[]; sendAt?: string }) =>
-            api.automation.edit(id, body),
+        ({
+            id,
+            ...body
+        }: {
+            id: string;
+            subject?: string;
+            html?: string;
+            to?: string[];
+            cc?: string[];
+            sendAt?: string;
+        }) => api.automation.edit(id, body),
     );
 
 export const useCancelScheduled = () => useAutomationMutation((id: string) => api.automation.cancel(id));
