@@ -130,7 +130,7 @@ Follow [docs/gmail-setup.md](docs/gmail-setup.md): create the Google Cloud OAuth
 | `TRUST_PROXY` | `false` | Read the client IP from `X-Forwarded-For` behind a proxy (the last entry, added by your proxy) |
 | `USER_DAILY_SEND_LIMIT` / `MAILBOX_DAILY_SEND_LIMIT` | `200` / `1500` | Emails one person, and the whole mailbox, can send per day (India time) |
 | `AI_DAILY_CALL_LIMIT` | `1500` | AI calls per day for the whole team |
-| `EMAIL_LOGO_URL` / `EMAIL_BRAND_COLOR` / `EMAIL_DEMO_URL` | none / `#06294f` / none | Starting values for the email design |
+| `EMAIL_LOGO_URL` / `EMAIL_DEMO_URL` | none | Starting values for the email design |
 | `WORKER_MODE` / `CRON_SECRET` | `timers` / none | Run background work in the process, or on `POST /internal/tick` with the `X-Cron-Secret` header |
 | `LOG_LEVEL` / `LOG_FILE` | `info` / none | Logging |
 

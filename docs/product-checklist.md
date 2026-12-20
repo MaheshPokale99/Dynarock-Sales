@@ -45,6 +45,7 @@ What the December 2026 audit found, what was done about it and what is still ope
 | Colours and spacing varied by page | One set of tokens in `frontend/src/app/globals.css`, matching PrepDynarock: white canvas, near-black buttons, light grey sidebar, blue only as an accent | Done |
 | Laptop screens wasted space and some pages overflowed | Checked from 390 to 1920 pixels wide | Done |
 | Some buttons, lists, date fields and tooltips were hand-made or plain browser controls | All built from shadcn/ui, including the recipient field and date pickers | Done |
+| Branded emails were a box inside a box on a grey page with a blue strip and no logo, and were cut off in a conversation | A plain company layout: logo, thin lines, one clear button, tidy footer, light and dark. It fits the conversation, preview, Settings and phones, and older sent emails fit too | Done |
 | Settings were a single page, and many options existed only as server variables | A settings centre with personal and workspace sections | Done |
 
 ## Windows app

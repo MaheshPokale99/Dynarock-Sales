@@ -1,11 +1,12 @@
 import { Types } from "mongoose";
 import type { Logger } from "../../common/logger/logger.js";
 import { isHistoryExpired, type GmailApi, type GmailMessage } from "../../integrations/gmail/gmail.types.js";
-import { parseGmailMessage } from "../../integrations/gmail/mime.js";
+import { htmlToText, parseGmailMessage } from "../../integrations/gmail/mime.js";
 import type { ContactsService } from "../contacts/contacts.service.js";
 import type { Locks } from "../locks/locks.js";
 import type { MailboxDoc } from "../mailbox/mailbox.model.js";
 import type { MailboxService } from "../mailbox/mailbox.service.js";
+import { bodyOf, isBranded } from "./email-layout.js";
 import type { MessageDoc, MessageOrigin, ThreadDoc } from "./mail.model.js";
 import type { MailRepository } from "./mail.repository.js";
 
@@ -121,6 +122,9 @@ export class MailSyncService {
 
         // Gmail's SENT label (or our own send) decides; the From header can be forged.
         const direction = app || parsed.labelIds.includes("SENT") ? "outbound" : "inbound";
+        if (direction === "outbound" && isBranded(parsed.html)) {
+            parsed.snippet = htmlToText(bodyOf(parsed.html)).replace(/\s+/g, " ").slice(0, 200) || parsed.snippet;
+        }
         const origin: MessageOrigin = app?.origin ?? (direction === "outbound" ? "gmail_external" : "inbound");
         const thread = await this.deps.mail.ensureThread(mailbox._id, parsed.gmailThreadId, {
             subject: cleanSubject(parsed.subject) || "(no subject)",

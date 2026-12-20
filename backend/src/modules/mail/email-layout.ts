@@ -6,6 +6,7 @@ export type EmailFormat = (typeof EMAIL_FORMATS)[number];
 
 export interface EmailBrand {
     logoUrl: string | null;
+    markUrl?: string | null;
     brandColor: string;
     demoUrl: string | null;
     companyName?: string;
@@ -41,7 +42,9 @@ export const DEMO_BUTTON_MARKER = "[[BOOK_DEMO]]";
 const LAYOUT_ATTR = 'data-layout="dynarock"';
 const BODY_START = "<!--email-body-->";
 const BODY_END = "<!--/email-body-->";
-const FONT = "Arial, Helvetica, sans-serif";
+const PRE_CLASS = "em-pre";
+const FONT = "'Segoe UI', Helvetica, Arial, sans-serif";
+const LINK = "#0b57d0";
 const INK = "#1f2937";
 const MUTED = "#6b7280";
 const LINE = "#e5e7eb";
@@ -59,22 +62,24 @@ const hostOf = (url: string) => {
     }
 };
 
-function readableInk(hex: string): "#ffffff" | "#111827" {
+function luminance(hex: string): number {
     const channel = (i: number) => {
         const v = parseInt(hex.slice(i, i + 2), 16) / 255;
         return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
     };
-    const luminance = 0.2126 * channel(1) + 0.7152 * channel(3) + 0.0722 * channel(5);
-    return luminance > 0.36 ? "#111827" : "#ffffff";
+    return 0.2126 * channel(1) + 0.7152 * channel(3) + 0.0722 * channel(5);
 }
+
+const readableInk = (hex: string) => (luminance(hex) > 0.36 ? "#111111" : "#ffffff");
 
 const demoButton = (brand: EmailBrand, url: string) => {
     const color = brand.brandColor;
     const label = escapeHtml(brand.demoLabel?.trim() || "Book a demo");
+    const dark = luminance(color) < 0.1;
     return (
         `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:24px 0;border-collapse:separate;"><tr>` +
-        `<td align="center" bgcolor="${color}" style="border-radius:6px;background:${color};">` +
-        `<a href="${escapeHtml(url)}" target="_blank" style="display:inline-block;font-family:${FONT};font-size:15px;line-height:20px;font-weight:bold;color:${readableInk(color)};text-decoration:none;border-radius:6px;border:1px solid ${color};padding:12px 26px;">${label}</a>` +
+        `<td align="center" bgcolor="${color}"${dark ? ' class="em-btn"' : ""} style="border-radius:6px;background:${color};">` +
+        `<a href="${escapeHtml(url)}" target="_blank"${dark ? ' class="em-btn-label"' : ""} style="display:inline-block;font-family:${FONT};font-size:15px;line-height:20px;font-weight:600;color:${readableInk(color)};text-decoration:none;padding:12px 24px;">${label}</a>` +
         `</td></tr></table>`
     );
 };
@@ -83,8 +88,9 @@ const demoLink = (brand: EmailBrand, url: string) =>
     `<p><a href="${escapeHtml(url)}" target="_blank" style="color:${brand.brandColor};font-weight:bold;">${escapeHtml(brand.demoLabel?.trim() || "Book a demo")}</a></p>`;
 
 const INLINE_STYLES: Record<string, string> = {
-    ul: "margin:0 0 16px;padding-left:24px;",
-    ol: "margin:0 0 16px;padding-left:24px;",
+    a: `color:${LINK};text-decoration:underline;`,
+    ul: "margin:0 0 16px;padding-left:22px;",
+    ol: "margin:0 0 16px;padding-left:22px;",
     li: "margin:0 0 6px;",
     h1: "margin:24px 0 12px;font-size:24px;line-height:1.3;",
     h2: "margin:24px 0 12px;font-size:20px;line-height:1.3;",
@@ -95,7 +101,8 @@ const INLINE_STYLES: Record<string, string> = {
 
 const inlineStyles = (html: string) =>
     html
-        .replace(/<(ul|ol|li|h1|h2|h3|blockquote|hr)(\s[^>]*)?>/gi, (tag, name: string, attrs: string | undefined) =>
+        .replace(/(<li\b[^>]*>)\s*<p\b[^>]*>((?:(?!<\/?(?:p|li|ul|ol)\b)[\s\S])*)<\/p>/gi, "$1$2")
+        .replace(/<(a|ul|ol|li|h1|h2|h3|blockquote|hr)(\s[^>]*)?>/gi, (tag, name: string, attrs: string | undefined) =>
             /\sstyle\s*=/i.test(attrs ?? "")
                 ? tag
                 : `<${name}${attrs ?? ""} style="${INLINE_STYLES[name.toLowerCase()]}">`,
@@ -115,7 +122,7 @@ function prepareBody(html: string, brand: EmailBrand, format: EmailFormat): stri
 
 const withSignature = (body: string, signatureHtml: string | undefined) =>
     signatureHtml?.trim()
-        ? `${body}<div style="margin-top:20px;font-family:${FONT};font-size:14px;line-height:1.5;color:${INK};">${signatureHtml}</div>`
+        ? `${body}<div style="margin-top:24px;font-family:${FONT};font-size:14px;line-height:1.5;color:${INK};">${signatureHtml}</div>`
         : body;
 
 const unsubscribeLine = (url: string) =>
@@ -137,7 +144,9 @@ const when = (date: Date) =>
         timeZone: QUOTE_TIMEZONE,
     }).format(date);
 
-function bodyOf(html: string): string {
+export const isBranded = (html: string) => html.includes(LAYOUT_ATTR);
+
+export function bodyOf(html: string): string {
     const start = html.indexOf(BODY_START);
     const end = html.lastIndexOf(BODY_END);
     if (start >= 0 && end > start) return html.slice(start + BODY_START.length, end);
@@ -153,6 +162,7 @@ const cleanQuoted = (m: QuotedMessage) =>
     (m.outbound && m.html.includes(LAYOUT_ATTR) ? bodyOf(m.html) : m.html)
         .replaceAll(BODY_START, "")
         .replaceAll(BODY_END, "")
+        .replace(PREHEADER, "")
         .replace(/<(style|script|title|iframe|object|form)\b[\s\S]*?<\/\1>/gi, "")
         .replace(
             /<!doctype[^>]*>|<\/?(html|head|body|meta|link|base|title|script|iframe|object|embed|form)\b[^>]*>/gi,
@@ -187,9 +197,16 @@ function quoteBlock(quote: NonNullable<EmailParts["quote"]>): string {
 const header = (brand: EmailBrand) => {
     const name = escapeHtml(company(brand));
     const height = brand.logoHeight ?? 32;
-    return brand.logoUrl
-        ? `<img src="${escapeHtml(brand.logoUrl)}" alt="${name}" height="${height}" style="display:block;height:${height}px;width:auto;max-width:220px;border:0;font-family:${FONT};font-size:20px;font-weight:bold;color:${brand.brandColor};">`
-        : `<span class="em-brand" style="font-family:${FONT};font-size:20px;line-height:28px;font-weight:bold;letter-spacing:-0.2px;color:${brand.brandColor};">${name}</span>`;
+    if (brand.logoUrl) {
+        return `<img src="${escapeHtml(brand.logoUrl)}" alt="${name}" height="${height}" style="display:block;height:${height}px;width:auto;max-width:220px;border:0;font-family:${FONT};font-size:18px;font-weight:600;color:${INK};">`;
+    }
+    const mark = brand.markUrl
+        ? `<td valign="middle" style="padding-right:10px;"><img src="${escapeHtml(brand.markUrl)}" alt="" width="${height}" height="${height}" style="display:block;width:${height}px;height:${height}px;border:0;"></td>`
+        : "";
+    return (
+        `<table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr>${mark}` +
+        `<td valign="middle" class="em-brand" style="font-family:${FONT};font-size:18px;line-height:24px;font-weight:600;color:#111111;">${name}</td></tr></table>`
+    );
 };
 
 function footer(brand: EmailBrand, unsubscribeUrl?: string | null): string {
@@ -197,8 +214,15 @@ function footer(brand: EmailBrand, unsubscribeUrl?: string | null): string {
     const link = (url: string, text: string) =>
         `<a href="${escapeHtml(url)}" target="_blank" class="em-muted" style="color:${MUTED};text-decoration:underline;">${escapeHtml(text)}</a>`;
     const tagline = brand.tagline ?? "The operating system for your campus";
-    const first = [escapeHtml(company(brand)), escapeHtml(tagline)].filter(Boolean).join(" · ");
-    const second = [link(site, hostOf(site)), brand.phone ? escapeHtml(brand.phone) : ""].filter(Boolean).join(" · ");
+    const first = [
+        `<strong class="em-brand" style="font-weight:600;color:${INK};">${escapeHtml(company(brand))}</strong>`,
+        escapeHtml(tagline),
+    ]
+        .filter(Boolean)
+        .join("<br>");
+    const second = [link(site, hostOf(site)), brand.phone ? escapeHtml(brand.phone) : ""]
+        .filter(Boolean)
+        .join(" &nbsp;|&nbsp; ");
     return [
         first,
         second,
@@ -212,21 +236,35 @@ function footer(brand: EmailBrand, unsubscribeUrl?: string | null): string {
 
 const HEAD_STYLE =
     `<meta name="color-scheme" content="light dark"><meta name="supported-color-schemes" content="light dark">` +
-    `<style>@media (max-width:620px){.em-pad{padding-left:20px!important;padding-right:20px!important}.em-outer{padding:0!important}}` +
-    `@media (prefers-color-scheme:dark){.em-bg{background:#0b1220!important}.em-card{background:#111a2c!important;border-color:#24314a!important}.em-text,.em-text p,.em-text li,.em-text div,.em-text td{color:#e5e7eb!important}.em-text a{color:#7cc7fb!important}.em-brand{color:#ffffff!important}.em-muted{color:#9ca3af!important}}</style>`;
+    `<style>.em-text p{margin:0 0 16px}@media (max-width:620px){.em-pad{padding-left:20px!important;padding-right:20px!important}}` +
+    `@media (prefers-color-scheme:dark){.em-bg{background:#0a0a0a!important}.em-text,.em-text p,.em-text li,.em-text div,.em-text td,.em-text span{color:#e5e5e5!important}.em-text a{color:#8ab4f8!important}.em-brand{color:#ffffff!important}.em-muted{color:#a3a3a3!important}.em-line{border-color:#2e2e2e!important}.em-text .em-btn{background:#ffffff!important}.em-text a.em-btn-label{color:#111111!important}}</style>`;
+
+const PREHEADER = new RegExp(`<div class="${PRE_CLASS}"[^>]*>[^<]*</div>`, "g");
+
+function preheader(body: string): string {
+    const text = body
+        .replace(/<table\b[\s\S]*?<\/table>/gi, " ")
+        .replace(/<[^>]+>/g, " ")
+        .replace(/&nbsp;/g, " ")
+        .replace(/\s+/g, " ")
+        .trim();
+    const short = text.length > 140 ? text.slice(0, 140).replace(/\s+\S*$/, "") : text;
+    return short
+        ? `<div class="${PRE_CLASS}" style="display:none;font-size:1px;line-height:1px;max-height:0;max-width:0;opacity:0;overflow:hidden;mso-hide:all;">${short}</div>`
+        : "";
+}
 
 function brandedLayout(body: string, brand: EmailBrand, unsubscribeUrl?: string | null): string {
+    const table = `role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"`;
     return (
-        `${HEAD_STYLE}<div ${LAYOUT_ATTR} class="em-bg" style="margin:0;padding:0;background:#f4f6f9;">` +
-        `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" class="em-bg" style="background:#f4f6f9;"><tr><td align="center" class="em-outer" style="padding:28px 12px;">` +
+        `${HEAD_STYLE}<div ${LAYOUT_ATTR} class="em-bg" style="margin:0;padding:0;background:#ffffff;">${preheader(body)}` +
+        `<table ${table} class="em-bg" style="background:#ffffff;"><tr><td align="center" class="em-outer" style="padding:0;">` +
         `<!--[if mso]><table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0"><tr><td><![endif]-->` +
-        `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" class="em-card" style="max-width:600px;background:#ffffff;border:1px solid ${LINE};border-top:3px solid ${brand.brandColor};border-radius:8px;border-collapse:separate;">` +
-        `<tr><td align="left" class="em-pad" style="padding:24px 36px 0;">${header(brand)}</td></tr>` +
-        `<tr><td align="left" class="em-pad em-text" style="padding:20px 36px 28px;font-family:${FONT};font-size:15px;line-height:1.65;color:${INK};">${BODY_START}${body}${BODY_END}</td></tr>` +
+        `<table ${table} class="em-card" style="max-width:600px;">` +
+        `<tr><td align="left" class="em-pad" style="padding:28px 24px 0;"><table ${table}><tr><td align="left" class="em-line" style="padding-bottom:20px;border-bottom:1px solid ${LINE};">${header(brand)}</td></tr></table></td></tr>` +
+        `<tr><td align="left" class="em-pad em-text" style="padding:24px 24px 32px;font-family:${FONT};font-size:15px;line-height:1.6;color:${INK};">${BODY_START}${body}${BODY_END}</td></tr>` +
+        `<tr><td align="left" class="em-pad" style="padding:0 24px 32px;"><table ${table}><tr><td align="left" class="em-line em-muted" style="padding-top:20px;border-top:1px solid ${LINE};font-family:${FONT};font-size:12px;line-height:1.6;color:${MUTED};">${footer(brand, unsubscribeUrl)}</td></tr></table></td></tr>` +
         `</table>` +
-        `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:600px;"><tr>` +
-        `<td align="left" class="em-pad em-muted" style="padding:18px 36px 8px;font-family:${FONT};font-size:12px;line-height:1.7;color:${MUTED};">${footer(brand, unsubscribeUrl)}</td>` +
-        `</tr></table>` +
         `<!--[if mso]></td></tr></table><![endif]-->` +
         `</td></tr></table></div>`
     );
@@ -244,7 +282,7 @@ export function composeEmail(parts: EmailParts, brand: EmailBrand): string {
     if (parts.format === "branded" && !nested) {
         const html = renderEmail(signed, brand, parts.unsubscribeUrl);
         return quoted
-            ? `${html}<div style="max-width:600px;margin:0 auto;font-family:${FONT};font-size:14px;line-height:1.5;color:${INK};">${quoted}</div>`
+            ? `${html}<div style="max-width:552px;margin:0 auto;padding:0 24px;font-family:${FONT};font-size:14px;line-height:1.5;color:${INK};">${quoted}</div>`
             : html;
     }
     return (

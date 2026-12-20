@@ -2,7 +2,7 @@
 
 import { useQuery } from "@tanstack/react-query";
 import { Monitor, Moon, Smartphone, Sun, Type } from "lucide-react";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { FlatCard } from "@/components/common/flat-card";
 import { ErrorState } from "@/components/common/page-header";
 import { Badge } from "@/components/ui/badge";
@@ -26,18 +26,29 @@ export function EmailFrame({
     html,
     device,
     dark = false,
+    fit = false,
     className,
 }: {
     html: string;
     device: "desktop" | "mobile";
     dark?: boolean;
+    fit?: boolean;
     className?: string;
 }) {
+    const ref = useRef<HTMLIFrameElement>(null);
+    const [height, setHeight] = useState(384);
+    const measure = () => {
+        const body = ref.current?.contentDocument?.body;
+        if (fit && body) setHeight(Math.ceil(body.getBoundingClientRect().height));
+    };
     return (
         <div className={cn("flex min-h-0 justify-center overflow-hidden bg-muted", className)}>
             <iframe
+                ref={ref}
                 title="Email preview"
-                sandbox="allow-popups allow-popups-to-escape-sandbox"
+                sandbox={`allow-popups allow-popups-to-escape-sandbox${fit ? " allow-same-origin" : ""}`}
+                onLoad={measure}
+                style={fit ? { height } : undefined}
                 srcDoc={previewDocument(html, dark)}
                 className={cn(
                     "h-full border-0 bg-white",
@@ -54,9 +65,7 @@ export function EmailPreviewDialog({ input, onClose }: { input: SendInput | null
             <DialogContent className="flex h-[92svh] max-h-[900px] flex-col gap-3 sm:max-w-4xl">
                 <DialogHeader>
                     <DialogTitle>Preview</DialogTitle>
-                    <DialogDescription>
-                        Built by the server from the same code that sends it, so this is what they receive.
-                    </DialogDescription>
+                    <DialogDescription>This is exactly what they receive.</DialogDescription>
                 </DialogHeader>
                 {input && <PreviewBody input={input} />}
             </DialogContent>

@@ -106,6 +106,10 @@ a{color:${mail.dark ? "#5cc0f7" : "#0b57d0"}}
 blockquote{margin:0 0 0 .8ex;border-left:1px solid ${mail.dark ? "#3d3d3d" : "#ccc"};padding-left:1ex}
 pre{white-space:pre-wrap}
 </style><style>${mail.styles}</style>
+<style>[data-layout] .em-outer{padding:0!important;text-align:left!important}
+[data-layout] .em-pad{padding-left:0!important;padding-right:0!important}
+[data-layout] .em-card,[data-layout] .em-bg,[data-layout].em-bg{border:0!important;background:transparent!important}
+[data-layout] li>p{margin:0!important}${mail.dark ? "[data-layout] .em-text span{color:inherit!important}" : ""}</style>
 <style>html:not([data-quotes]) :is(${QUOTES}){display:none!important}</style>
 </head><body><div id="mail-root">${mail.body}</div></body></html>`;
 

@@ -43,10 +43,6 @@ const schema = z.object({
     AI_DAILY_CALL_LIMIT: z.coerce.number().int().positive().default(1500),
 
     EMAIL_LOGO_URL: z.url().optional(),
-    EMAIL_BRAND_COLOR: z
-        .string()
-        .regex(/^#[0-9a-fA-F]{6}$/, "must be a hex colour like #06294f")
-        .default("#06294f"),
     EMAIL_DEMO_URL: z.url().optional(),
 
     WORKER_MODE: z.enum(["timers", "cron"]).default("timers"),
@@ -90,7 +86,7 @@ export interface AppConfig {
     rateLimit: { perMinute: number; authPerMinute: number; aiPerMinute: number; trustProxy: boolean };
     limits: { userDailySends: number; mailboxDailySends: number; aiDailyCalls: number };
     workers: { mode: "timers" | "cron"; cronSecret: string | null };
-    email: { logoUrl: string | null; brandColor: string; demoUrl: string | null };
+    email: { logoUrl: string | null; demoUrl: string | null };
 }
 
 // Empty variables count as not set.
@@ -185,7 +181,6 @@ export function loadConfig(source: NodeJS.ProcessEnv = process.env): AppConfig {
         workers: { mode: e.WORKER_MODE, cronSecret: e.CRON_SECRET ?? null },
         email: {
             logoUrl: e.EMAIL_LOGO_URL ?? null,
-            brandColor: e.EMAIL_BRAND_COLOR,
             demoUrl: e.EMAIL_DEMO_URL ?? null,
         },
     };

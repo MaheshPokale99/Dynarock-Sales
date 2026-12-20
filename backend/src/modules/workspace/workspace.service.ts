@@ -8,6 +8,7 @@ import type { EmailBrand } from "../mail/email-layout.js";
 import type { WorkspaceDoc } from "./workspace.model.js";
 
 const ID = "global";
+const BRAND_COLOR = "#111111";
 const CACHE_MS = 15_000;
 const MAX_LOGO_BYTES = 300 * 1024;
 const LOGO_DATA_URL = /^data:(image\/(?:png|jpeg|gif));base64,([A-Za-z0-9+/=]+)$/;
@@ -34,7 +35,7 @@ export type WorkspacePatch = {
 interface Deps {
     models: Models;
     activities: ActivitiesRepository;
-    config: Pick<AppConfig, "email" | "limits" | "apiUrl">;
+    config: Pick<AppConfig, "email" | "limits" | "apiUrl" | "appUrl">;
 }
 
 const clean = <T extends object>(value: T | null | undefined): Partial<T> =>
@@ -66,7 +67,7 @@ export class WorkspaceService {
                 ...clean(doc?.company),
             },
             brand: {
-                color: doc?.brand?.color ?? email.brandColor,
+                color: doc?.brand?.color ?? BRAND_COLOR,
                 logoUrl: uploaded ?? doc?.brand?.logoUrl ?? email.logoUrl,
                 logoHeight: doc?.brand?.logoHeight ?? 32,
                 logoUploaded: uploaded !== null,
@@ -102,6 +103,7 @@ export class WorkspaceService {
             phone: company.phone,
             address: company.address,
             logoUrl: s.brand.logoUploaded ? s.brand.logoUrl : (override.brand?.logoUrl ?? s.brand.logoUrl),
+            markUrl: `${this.deps.config.appUrl.replace(/\/+$/, "")}/email-logo.png`,
             logoHeight: override.brand?.logoHeight ?? s.brand.logoHeight,
             brandColor: override.brand?.color ?? s.brand.color,
             demoUrl: demoUrl ?? null,

@@ -95,6 +95,7 @@ const linkText = (_match: string, href: string, label: string) => {
 export function htmlToText(html: string): string {
     return html
         .replace(/<!--[\s\S]*?-->/g, "")
+        .replace(/<div class="em-pre"[^>]*>[^<]*<\/div>/g, "")
         .replace(/<(style|script|head|title)\b[\s\S]*?<\/\1>/gi, "")
         .replace(/<a\b[^>]*?href="([^"]*)"[^>]*>([\s\S]*?)<\/a>/gi, linkText)
         .replace(/<hr[^>]*>/gi, "\n----\n")

@@ -87,7 +87,7 @@ function BrandingForm({ workspace }: { workspace: Workspace }) {
     const dirty = JSON.stringify(form) !== JSON.stringify(initial(workspace));
     const errors = {
         name: form.name.trim() ? "" : "Enter the company name.",
-        color: isHex(form.color) ? "" : "Use a hex colour like #06294f.",
+        color: isHex(form.color) ? "" : "Use a hex colour like #111111.",
         websiteUrl: isUrl(form.websiteUrl.trim()) ? "" : "Start with https://",
         demoUrl: !form.demoUrl.trim() || isUrl(form.demoUrl.trim()) ? "" : "Start with https://",
         demoLabel: form.demoLabel.trim() ? "" : "Enter the button text.",
@@ -118,7 +118,7 @@ function BrandingForm({ workspace }: { workspace: Workspace }) {
                         label="Tagline"
                         value={form.tagline}
                         onChange={set("tagline")}
-                        hint="One line under the logo in branded emails."
+                        hint="Shown in the footer of branded emails."
                     />
                     <Text
                         id="b-site"
@@ -146,7 +146,7 @@ function BrandingForm({ workspace }: { workspace: Workspace }) {
                             <Input
                                 type="color"
                                 aria-label="Pick the brand colour"
-                                value={isHex(form.color) ? form.color : "#06294f"}
+                                value={isHex(form.color) ? form.color : "#111111"}
                                 onChange={set("color")}
                                 className="w-10 shrink-0 cursor-pointer p-0.5"
                             />
@@ -155,7 +155,7 @@ function BrandingForm({ workspace }: { workspace: Workspace }) {
                         {errors.color ? (
                             <FieldError>{errors.color}</FieldError>
                         ) : (
-                            <FieldDescription>Used for the header line, links and the demo button.</FieldDescription>
+                            <FieldDescription>Used for the demo button.</FieldDescription>
                         )}
                     </Field>
                     <Field>
@@ -282,7 +282,7 @@ function LogoRow({ workspace, dirty }: { workspace: Workspace; dirty: boolean })
                         className="max-h-full max-w-full object-contain"
                     />
                 ) : (
-                    <span className="text-xs text-slate-500">No logo, the name is shown</span>
+                    <span className="text-xs text-slate-500">The Dynarock logo is used</span>
                 )}
             </div>
             <div className="min-w-0 flex-1 basis-48 text-xs text-muted-foreground">
@@ -383,9 +383,9 @@ function BrandPreview({ patch, version }: { patch: WorkspacePatch | null; versio
             {preview.isError ? (
                 <p className="p-4 text-sm text-destructive">{errorMessage(preview.error)}</p>
             ) : preview.data ? (
-                <EmailFrame html={preview.data[format]} device={device} dark={dark} className="h-[34rem]" />
+                <EmailFrame html={preview.data[format]} device={device} dark={dark} fit />
             ) : (
-                <Skeleton className="h-[34rem] rounded-none" />
+                <Skeleton className="h-96 rounded-none" />
             )}
         </SettingsGroup>
     );

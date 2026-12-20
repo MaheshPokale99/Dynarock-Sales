@@ -63,7 +63,7 @@ export function SignaturesSection({ user }: { user: User }) {
             email: mailbox?.address ?? user.email,
             company: workspace?.company.name ?? "",
             websiteUrl: workspace?.company.websiteUrl ?? "",
-            color: workspace?.brand.color ?? "#06294f",
+            color: workspace?.brand.color ?? "#111111",
         });
 
     return (
