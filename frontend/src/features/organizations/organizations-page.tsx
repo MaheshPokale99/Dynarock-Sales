@@ -4,10 +4,12 @@ import { Building2, Plus } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { FlatCard } from "@/components/common/flat-card";
 import { OptionSelect } from "@/components/common/option-select";
 import { EmptyState, ErrorState, PageHeader } from "@/components/common/page-header";
 import { SearchField } from "@/components/common/search-field";
 import { Button } from "@/components/ui/button";
+import { CardFooter } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { useOrganizations } from "@/hooks/use-contacts";
@@ -92,7 +94,7 @@ export function OrganizationsPage() {
                     }
                 />
             ) : (
-                <div className="overflow-hidden rounded-lg border bg-card">
+                <FlatCard>
                     <Table>
                         <TableHeader>
                             <TableRow>
@@ -128,15 +130,15 @@ export function OrganizationsPage() {
                             ))}
                         </TableBody>
                     </Table>
-                    <div className="flex items-center justify-between border-t px-4 py-1.5 text-xs text-muted-foreground">
+                    <CardFooter className="justify-between bg-transparent px-4 py-1.5 text-xs text-muted-foreground">
                         {rows.length} college{rows.length === 1 ? "" : "s"}
                         {rows.length > visible && (
                             <Button variant="ghost" size="xs" onClick={() => setVisible((v) => v + STEP)}>
                                 Show more
                             </Button>
                         )}
-                    </div>
-                </div>
+                    </CardFooter>
+                </FlatCard>
             )}
         </>
     );

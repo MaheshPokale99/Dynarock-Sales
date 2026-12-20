@@ -23,12 +23,14 @@ Dynarock Sales is the internal tool the Dynarock sales team uses to email colleg
 
 ## 2. What Dynarock sells (what the AI works from)
 
-From dynarock.in: *"The AI-Powered Campus Operating System"*, one platform that replaces a college's separate ERP, LMS and campus tools.
+From dynarock.in, read on 20 December 2026: *"The operating system for your campus"*, one secure platform for academics, administration and campus life.
 
-- **Modules:** admissions, academic structure and student records, attendance (timetable-linked for students, geofenced and biometric for staff), fees and student ledger, exams and result cards, timetable engine, placements cell, leave management, inventory and procurement, library, document requests, calendar and notifications, messaging and projects
-- **AI features:** AI quiz generator, AI performance insights, AI course feedback forms
-- **Trust points:** role-based access, full audit log, migration from legacy software
-- **Offer:** free plan, no credit card required, "Schedule a demo"
+- **Core workflows, always included:** role-based dashboards, academic structure and student records, student attendance with weekly emails, quizzes, exams and results, forms and feedback, document requests, files, calendar, notifications, data import, Dynarock Assistant
+- **Optional modules, named in the proposal:** fee management, online fee payments through the college's Razorpay account, library and barcodes, hostels, inventory, assignments, leave, faculty attendance, registration links, university results, training and placement, AI quiz and form drafts, analytics, timetable generator, student performance reports
+- **Trust points:** access by role and institution, audit logs, passkeys, import errors shown row by row, help with migration at no extra cost
+- **Offer:** a demo, then a written proposal per college. No public price list and no free plan
+
+The facts live in `backend/src/modules/knowledge/knowledge.seed.ts` and the starter emails in `backend/src/modules/templates/templates.seed.ts`. When the website changes, update both and raise `CONTENT_VERSION` in `backend/src/modules/content/content.ts`. When a starter email changes, add the fingerprint of the old text to its `earlier` list. Admins then see a notice on Templates and Knowledge, and choose when to apply it. Anything the team edited is left alone.
 
 **Who we email:** principals, directors, deans, registrars, IT heads, trustees and management at engineering colleges, universities, degree colleges, schools and institutes.
 
@@ -322,7 +324,7 @@ sequences {                              // follow-up plan, e.g. "Default: 3 fol
     order: number                        // 1, 2, 3
     delayDays: number                    // days after the previous email with no reply
     mode: "ai" | "template"
-    instruction: string                  // for AI: "short bump, mention free plan"
+    instruction: string                  // for AI: "short bump, ask if they had a look"
     templateId: ObjectId<templates> | null
   }[]
   createdBy: ObjectId<users>

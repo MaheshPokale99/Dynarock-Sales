@@ -3,12 +3,31 @@ import { Types } from "mongoose";
 import { z } from "zod";
 import { NotFoundError } from "../../common/errors/app-error.js";
 import type { AppEnv } from "../../common/http/app-env.js";
-import { parseBody, parseParams } from "../../common/http/request.js";
+import { parseBody, parseParams, parsePatch } from "../../common/http/request.js";
 import { idParams } from "../../common/http/schemas.js";
 import type { Models } from "../../database/models.js";
 import { currentAuth, requireAuth, requireRole } from "../auth/auth.middleware.js";
+import type { ContentChanges } from "../content/content.types.js";
 import { KNOWLEDGE_CATEGORIES, type KnowledgeDoc } from "./knowledge.model.js";
-import { KNOWLEDGE_SEED } from "./knowledge.seed.js";
+import { KNOWLEDGE_SEED, type KnowledgeSeed } from "./knowledge.seed.js";
+
+const seedFields = ({ name, category, summary, details = "", pitchByRole = {}, url = "" }: KnowledgeSeed) => ({
+    name,
+    category,
+    summary,
+    details,
+    pitchByRole,
+    url,
+});
+
+const sameFact = (doc: KnowledgeDoc, seed: KnowledgeSeed) => {
+    const { pitchByRole, ...text } = seedFields(seed);
+    const roles = new Set([...Object.keys(pitchByRole), ...Object.keys(doc.pitchByRole ?? {})]);
+    return (
+        Object.entries(text).every(([key, value]) => doc[key as keyof typeof text] === value) &&
+        [...roles].every((role) => pitchByRole[role] === doc.pitchByRole?.[role])
+    );
+};
 
 export const toKnowledgeDto = (k: KnowledgeDoc) => ({
     id: k._id.toHexString(),
@@ -55,10 +74,32 @@ export class KnowledgeService {
     // Loads the dynarock.in facts the first time the app starts.
     async seedIfEmpty(): Promise<number> {
         if ((await this.models.Knowledge.countDocuments()) > 0) return 0;
-        await this.models.Knowledge.insertMany(
-            KNOWLEDGE_SEED.map((k) => ({ details: "", pitchByRole: {}, url: "https://dynarock.in", ...k })),
-        );
+        await this.models.Knowledge.insertMany(KNOWLEDGE_SEED.map(seedFields));
         return KNOWLEDGE_SEED.length;
+    }
+
+    async updateFromSite(apply: boolean): Promise<ContentChanges> {
+        const docs = await this.models.Knowledge.find().lean<KnowledgeDoc[]>();
+        const changes: ContentChanges = { updated: [], added: [], kept: [] };
+        const find = (name?: string) => docs.find((d) => d.name.toLowerCase() === name?.toLowerCase());
+        for (const seed of KNOWLEDGE_SEED) {
+            const doc = find(seed.name) ?? find(seed.previousName);
+            if (!doc) {
+                changes.added.push(seed.name);
+                if (apply) await this.models.Knowledge.create(seedFields(seed));
+                continue;
+            }
+            if (sameFact(doc, seed)) continue;
+            if (doc.updatedBy) {
+                changes.kept.push(doc.name);
+                continue;
+            }
+            changes.updated.push(seed.name);
+            if (apply) {
+                await this.models.Knowledge.updateOne({ _id: doc._id, updatedBy: null }, { $set: seedFields(seed) });
+            }
+        }
+        return changes;
     }
 }
 
@@ -85,7 +126,7 @@ export class KnowledgeController {
     update = async (c: Context<AppEnv>) => {
         const { id } = parseParams(c, idParams);
         const { user } = currentAuth(c);
-        return c.json(await this.service.update(user.id, id, await parseBody(c, knowledgeBody.partial())));
+        return c.json(await this.service.update(user.id, id, await parsePatch(c, knowledgeBody)));
     };
 
     remove = async (c: Context<AppEnv>) => {

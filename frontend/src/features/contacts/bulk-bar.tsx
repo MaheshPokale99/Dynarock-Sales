@@ -3,6 +3,7 @@
 import { Tag, X } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
+import { FlatCard } from "@/components/common/flat-card";
 import { IconButton } from "@/components/common/icon-button";
 import { OptionSelect } from "@/components/common/option-select";
 import { Button } from "@/components/ui/button";
@@ -42,10 +43,10 @@ export function BulkBar({ ids, onDone }: { ids: string[]; onDone: () => void }) 
         );
 
     return (
-        <div
+        <FlatCard
             role="toolbar"
             aria-label="Change selected contacts"
-            className="mb-3 flex flex-wrap items-center gap-2 rounded-lg border border-info/40 bg-selected px-3 py-1.5"
+            className="mb-3 flex-row flex-wrap items-center gap-2 border-info/40 bg-selected px-3 py-1.5"
         >
             <span className="mr-auto flex items-center gap-2 text-sm font-medium">
                 {bulk.isPending && <Spinner />}
@@ -122,6 +123,6 @@ export function BulkBar({ ids, onDone }: { ids: string[]; onDone: () => void }) 
                     run({ stage: "lost", lostReason }, "Marked as lost");
                 }}
             />
-        </div>
+        </FlatCard>
     );
 }

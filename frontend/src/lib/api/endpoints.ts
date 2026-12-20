@@ -44,6 +44,7 @@ import type {
     OrganizationType,
     Pipeline,
     AiDraft,
+    ContentUpdates,
     KnowledgeEntry,
     KnowledgeInput,
     RewriteAction,
@@ -277,6 +278,11 @@ export const api = {
 
     audit: (p: { userId?: string; area?: string; before?: string }) =>
         request<{ items: AuditEntry[]; nextBefore: string | null }>(`/activities${qs(p)}`),
+
+    content: {
+        updates: () => request<ContentUpdates>("/content/updates"),
+        apply: () => post<ContentUpdates>("/content/updates"),
+    },
 
     knowledge: {
         list: () => request<KnowledgeEntry[]>("/knowledge"),

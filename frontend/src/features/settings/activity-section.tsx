@@ -69,6 +69,7 @@ const TEXT: Record<string, string> = {
     "followup.paused": "Paused follow-ups",
     "followup.resumed": "Resumed follow-ups",
     "workspace.updated": "Changed workspace settings",
+    "content.updated": "Updated facts and templates from dynarock.in",
     "automation.updated": "Changed automation settings",
     "reminder.created": "Set a reminder",
     "reminder.completed": "Completed a reminder",

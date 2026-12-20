@@ -59,7 +59,7 @@ export class WorkspaceService {
         return {
             company: {
                 name: "Dynarock",
-                tagline: "The AI-powered campus operating system",
+                tagline: "The operating system for your campus",
                 websiteUrl: "https://dynarock.in",
                 phone: "",
                 address: "",

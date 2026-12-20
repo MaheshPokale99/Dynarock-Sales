@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import { ConfirmDelete } from "@/components/common/confirm-delete";
 import { EmptyState, ErrorState, PageHeader } from "@/components/common/page-header";
 import { SearchField } from "@/components/common/search-field";
+import { Tip } from "@/components/common/tip";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -31,6 +32,7 @@ import { useMe } from "@/hooks/use-auth";
 import { useUrlParams } from "@/hooks/use-url-params";
 import { errorMessage, type KnowledgeCategory, type KnowledgeEntry } from "@/lib/api";
 import { CONTACT_ROLE_LABELS, KNOWLEDGE_CATEGORY_LABELS, options } from "@/lib/labels";
+import { ContentUpdate } from "./content-update";
 
 const ORDER: KnowledgeCategory[] = ["company", "offer", "module", "ai_feature", "faq", "case_study"];
 const PITCH_ROLES = ["principal", "director", "dean", "registrar", "it_head", "trustee"] as const;
@@ -129,7 +131,7 @@ function EntryDialog({ entry, open, onClose }: { entry: KnowledgeEntry | null; o
                                 id="k-url"
                                 value={form.url}
                                 onChange={set("url")}
-                                placeholder="https://dynarock.in"
+                                placeholder="https://www.dynarock.in/features"
                             />
                             <FieldDescription>The only links the AI may include.</FieldDescription>
                         </Field>
@@ -197,6 +199,7 @@ export function KnowledgePage() {
                     )
                 }
             />
+            <ContentUpdate />
             <SearchField
                 key={q}
                 value={get("q")}
@@ -263,16 +266,17 @@ export function KnowledgePage() {
                                                 {Object.keys(k.pitchByRole).length > 0 && (
                                                     <div className="flex flex-wrap gap-1">
                                                         {Object.keys(k.pitchByRole).map((role) => (
-                                                            <Badge
-                                                                key={role}
-                                                                variant="secondary"
-                                                                className="font-normal"
-                                                                title={k.pitchByRole[role]}
-                                                            >
-                                                                {CONTACT_ROLE_LABELS[
-                                                                    role as keyof typeof CONTACT_ROLE_LABELS
-                                                                ] ?? role}
-                                                            </Badge>
+                                                            <Tip key={role} label={k.pitchByRole[role]}>
+                                                                <Badge
+                                                                    variant="secondary"
+                                                                    className="font-normal"
+                                                                    tabIndex={0}
+                                                                >
+                                                                    {CONTACT_ROLE_LABELS[
+                                                                        role as keyof typeof CONTACT_ROLE_LABELS
+                                                                    ] ?? role}
+                                                                </Badge>
+                                                            </Tip>
                                                         ))}
                                                     </div>
                                                 )}

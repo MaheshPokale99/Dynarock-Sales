@@ -3,12 +3,14 @@
 import { ArrowLeft, ExternalLink, Pencil, PenSquare, UserPlus, Users } from "lucide-react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
+import { FlatCard, FlatCardHeader, RowItem } from "@/components/common/flat-card";
 import { IconButton } from "@/components/common/icon-button";
 import { EmptyState, ErrorState, PageSkeleton } from "@/components/common/page-header";
 import { StageBadge } from "@/components/common/stage-badge";
 import { UserAvatar } from "@/components/common/user-avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { CardContent } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useOrganization } from "@/hooks/use-contacts";
 import { errorMessage, type Organization } from "@/lib/api";
@@ -76,31 +78,32 @@ export function OrganizationDetailPage() {
                                 description="Add the principal, IT head or anyone else you talk to here."
                             />
                         ) : (
-                            <ul className="divide-y overflow-hidden rounded-lg border bg-card">
-                                {contacts.map((c) => (
-                                    <li key={c.id}>
-                                        <Link
-                                            href={`/contacts/${c.id}`}
-                                            className="flex items-center gap-3 px-4 py-[var(--row-py)] hover:bg-muted/60"
-                                        >
-                                            <UserAvatar name={c.name || c.email} className="size-7" />
-                                            <div className="min-w-0 flex-1">
-                                                <div className="truncate text-sm font-medium">{c.name || c.email}</div>
-                                                <div className="truncate text-xs text-muted-foreground">
-                                                    {[
-                                                        c.designation ||
-                                                            (c.role !== "other" ? CONTACT_ROLE_LABELS[c.role] : ""),
-                                                        c.email,
-                                                    ]
-                                                        .filter(Boolean)
-                                                        .join(" · ")}
+                            <FlatCard>
+                                <ul className="divide-y">
+                                    {contacts.map((c) => (
+                                        <li key={c.id}>
+                                            <RowItem render={<Link href={`/contacts/${c.id}`} />}>
+                                                <UserAvatar name={c.name || c.email} className="size-7" />
+                                                <div className="min-w-0 flex-1">
+                                                    <div className="truncate text-sm font-medium">
+                                                        {c.name || c.email}
+                                                    </div>
+                                                    <div className="truncate text-xs text-muted-foreground">
+                                                        {[
+                                                            c.designation ||
+                                                                (c.role !== "other" ? CONTACT_ROLE_LABELS[c.role] : ""),
+                                                            c.email,
+                                                        ]
+                                                            .filter(Boolean)
+                                                            .join(" · ")}
+                                                    </div>
                                                 </div>
-                                            </div>
-                                            <StageBadge stage={c.stage} />
-                                        </Link>
-                                    </li>
-                                ))}
-                            </ul>
+                                                <StageBadge stage={c.stage} />
+                                            </RowItem>
+                                        </li>
+                                    ))}
+                                </ul>
+                            </FlatCard>
                         )}
                     </TabsContent>
                     <TabsContent value="conversations" className="pt-2">
@@ -139,17 +142,20 @@ function Details({ org }: { org: Organization }) {
         ["Last emailed", org.lastContactedAt ? fullTime(org.lastContactedAt) : "Never"],
     ];
     return (
-        <aside className="rounded-lg border bg-card" aria-label="College details">
-            <header className="flex items-center justify-between border-b py-1.5 pr-2 pl-4">
-                <h2 className="text-sm font-semibold">Details</h2>
-                <OrganizationDialog
-                    organization={org}
-                    trigger={<Button variant="ghost" size="icon-sm" aria-label="Edit college" />}
-                >
-                    <Pencil aria-hidden />
-                </OrganizationDialog>
-            </header>
-            <div className="space-y-3 p-4">
+        <FlatCard role="complementary" aria-label="College details">
+            <FlatCardHeader
+                title="Details"
+                className="py-1.5 pr-2 [.border-b]:pb-1.5"
+                action={
+                    <OrganizationDialog
+                        organization={org}
+                        trigger={<Button variant="ghost" size="icon-sm" aria-label="Edit college" />}
+                    >
+                        <Pencil aria-hidden />
+                    </OrganizationDialog>
+                }
+            />
+            <CardContent className="space-y-3 py-4">
                 <dl className="space-y-2 text-sm">
                     {rows
                         .filter(([, value]) => value)
@@ -172,7 +178,7 @@ function Details({ org }: { org: Organization }) {
                 {org.notes && (
                     <p className="rounded-md bg-muted/60 px-2.5 py-2 text-sm whitespace-pre-wrap">{org.notes}</p>
                 )}
-            </div>
-        </aside>
+            </CardContent>
+        </FlatCard>
     );
 }

@@ -4,6 +4,7 @@ import { ExternalLink, Eye, Send, Sparkles, X } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { toast } from "sonner";
+import { FlatCard } from "@/components/common/flat-card";
 import { IntentBadge } from "@/components/common/intent-badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -93,7 +94,7 @@ export function SuggestionCard({
         });
 
     return (
-        <article className="@container overflow-hidden rounded-lg border bg-card">
+        <FlatCard role="article" className="@container">
             <div className={cn("grid", showThreadLink && "@4xl:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]")}>
                 {showThreadLink && (
                     <section
@@ -230,6 +231,6 @@ export function SuggestionCard({
                     </form>
                 </DialogContent>
             </Dialog>
-        </article>
+        </FlatCard>
     );
 }

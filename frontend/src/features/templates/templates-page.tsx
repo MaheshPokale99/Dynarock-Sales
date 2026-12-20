@@ -5,6 +5,7 @@ import { Copy, Eye, FileText, LibraryBig, Pencil, PenSquare, Plus } from "lucide
 import { useState } from "react";
 import { toast } from "sonner";
 import { ConfirmDelete } from "@/components/common/confirm-delete";
+import { FlatCard } from "@/components/common/flat-card";
 import { IconButton } from "@/components/common/icon-button";
 import { OptionSelect } from "@/components/common/option-select";
 import { EmptyState, ErrorState, PageHeader } from "@/components/common/page-header";
@@ -12,6 +13,7 @@ import { SearchField } from "@/components/common/search-field";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { CardContent, CardDescription, CardFooter, CardHeader } from "@/components/ui/card";
 import {
     Dialog,
     DialogClose,
@@ -36,6 +38,7 @@ import { EmailPreviewDialog } from "../compose/email-preview";
 import { RecipientInput } from "../compose/recipient-input";
 import { RichEditor } from "../compose/rich-editor";
 import { SafeHtml } from "../compose/safe-html";
+import { ContentUpdate } from "../knowledge/content-update";
 
 const ANY = "any";
 
@@ -139,14 +142,14 @@ function TemplateDialog({
                                     placeholder="One platform for {{organization.name}}"
                                 />
                             </Field>
-                            <div className="overflow-hidden rounded-lg border">
+                            <FlatCard className="bg-transparent">
                                 <RichEditor
                                     className="max-h-[38svh]"
                                     initialHtml={html}
                                     onChange={setHtml}
                                     onEditor={setEditor}
                                 />
-                            </div>
+                            </FlatCard>
                             <div className="flex flex-wrap items-center gap-1.5">
                                 <span className="text-xs text-muted-foreground">Insert</span>
                                 {fields(sender).map((f) => (
@@ -167,10 +170,12 @@ function TemplateDialog({
                                 </p>
                             )}
                         </div>
-                        <section className="flex min-w-0 flex-col rounded-lg border bg-muted/30 max-lg:hidden">
-                            <h3 className="border-b px-3 py-2 text-xs font-medium text-muted-foreground">
-                                With sample details filled in
-                            </h3>
+                        <FlatCard className="min-w-0 bg-muted/30 max-lg:hidden">
+                            <CardHeader className="rounded-none border-b px-3 py-2 [.border-b]:pb-2">
+                                <CardDescription className="text-xs font-medium">
+                                    With sample details filled in
+                                </CardDescription>
+                            </CardHeader>
                             <div className="border-b px-4 py-2 text-sm font-semibold">
                                 {fill(subject, sender) || "(no subject)"}
                             </div>
@@ -178,7 +183,7 @@ function TemplateDialog({
                                 html={fill(html, sender)}
                                 className="email-editor max-h-[45svh] overflow-y-auto px-4 py-3"
                             />
-                        </section>
+                        </FlatCard>
                     </div>
                     <DialogFooter>
                         <DialogClose render={<Button type="button" variant="outline" />}>Cancel</DialogClose>
@@ -220,9 +225,9 @@ function UseDialog({ template, onClose }: { template: EmailTemplate; onClose: ()
                         sending.
                     </DialogDescription>
                 </DialogHeader>
-                <div className="rounded-lg border">
+                <FlatCard className="bg-transparent">
                     <RecipientInput label="To" value={to} onChange={setTo} autoFocus />
-                </div>
+                </FlatCard>
                 <DialogFooter>
                     <DialogClose render={<Button variant="outline" />}>Cancel</DialogClose>
                     <Button onClick={() => void start()} disabled={busy}>
@@ -283,6 +288,7 @@ export function TemplatesPage() {
                     </>
                 }
             />
+            <ContentUpdate />
             <div className="mb-3 flex flex-wrap gap-2">
                 <SearchField
                     key={get("q")}
@@ -313,16 +319,16 @@ export function TemplatesPage() {
             ) : (
                 <div className="grid gap-3 lg:grid-cols-2 2xl:grid-cols-3">
                     {list.map((t) => (
-                        <article key={t.id} className="flex flex-col rounded-lg border bg-card">
-                            <div className="flex-1 space-y-1 px-4 pt-3 pb-2">
+                        <FlatCard key={t.id} role="article">
+                            <CardContent className="flex-1 space-y-1 pt-3 pb-2">
                                 <div className="flex items-center gap-2">
                                     <h3 className="min-w-0 flex-1 truncate font-medium">{t.name}</h3>
                                     <Badge variant="secondary">{TEMPLATE_CATEGORY_LABELS[t.category]}</Badge>
                                 </div>
                                 <p className="truncate text-sm">{t.subject || "(no subject)"}</p>
                                 <p className="line-clamp-2 text-sm text-muted-foreground">{plainText(t.html)}</p>
-                            </div>
-                            <div className="flex items-center gap-1 border-t py-1 pr-1.5 pl-2">
+                            </CardContent>
+                            <CardFooter className="gap-1 bg-transparent py-1 pr-1.5 pl-2">
                                 <Button variant="ghost" size="sm" onClick={() => setUsing(t)}>
                                     <PenSquare data-icon="inline-start" />
                                     Use
@@ -369,8 +375,8 @@ export function TemplatesPage() {
                                         }
                                     />
                                 )}
-                            </div>
-                        </article>
+                            </CardFooter>
+                        </FlatCard>
                     ))}
                 </div>
             )}

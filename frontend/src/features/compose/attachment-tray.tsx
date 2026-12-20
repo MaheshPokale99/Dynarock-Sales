@@ -1,16 +1,19 @@
 "use client";
 
 import { FileText, RotateCw, X } from "lucide-react";
+import { Tip } from "@/components/common/tip";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
+import { Item } from "@/components/ui/item";
+import { Label } from "@/components/ui/label";
+import { Progress } from "@/components/ui/progress";
 import type { DraftAttachment, MessageAttachment } from "@/lib/api";
 import { fileSize } from "@/lib/mail-format";
 import { cn } from "@/lib/utils";
 import { MAX_TOTAL_BYTES } from "./compose-types";
 import type { UploadItem } from "./use-uploads";
 
-const chip =
-    "relative flex h-8 max-w-64 items-center gap-2 overflow-hidden rounded-md border bg-card pr-1 pl-2 text-xs";
+const chip = "relative h-8 w-auto max-w-64 flex-nowrap gap-2 overflow-hidden rounded-md bg-card py-0 pr-1 pl-2 text-xs";
 
 export function AttachmentTray({
     files,
@@ -42,7 +45,12 @@ export function AttachmentTray({
                     const checked = forwarded.includes(a.index);
                     return (
                         <li key={`o-${a.index}`}>
-                            <label className={cn(chip, "cursor-pointer pr-2", !checked && "opacity-60")}>
+                            <Item
+                                variant="outline"
+                                size="xs"
+                                render={<Label />}
+                                className={cn(chip, "cursor-pointer pr-2 font-normal", !checked && "opacity-60")}
+                            >
                                 <Checkbox
                                     checked={checked}
                                     onCheckedChange={(on) =>
@@ -56,63 +64,73 @@ export function AttachmentTray({
                                 />
                                 <span className="truncate">{a.filename}</span>
                                 <span className="shrink-0 text-muted-foreground">{fileSize(a.size)}</span>
-                            </label>
+                            </Item>
                         </li>
                     );
                 })}
                 {files.map((a) => (
-                    <li key={a.fileId} className={chip}>
-                        <FileText className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
-                        <span className="truncate" title={a.filename}>
-                            {a.filename}
-                        </span>
-                        <span className="shrink-0 text-muted-foreground">{fileSize(a.size)}</span>
-                        <Button
-                            type="button"
-                            variant="ghost"
-                            size="icon-xs"
-                            onClick={() => onRemove(a.fileId)}
-                            aria-label={`Remove ${a.filename}`}
-                        >
-                            <X aria-hidden />
-                        </Button>
-                    </li>
-                ))}
-                {uploads.map((u) => (
-                    <li key={u.key} className={cn(chip, u.error && "border-destructive/60")} title={u.error ?? u.name}>
-                        <span className="truncate">{u.name}</span>
-                        <span
-                            className={cn("shrink-0 text-muted-foreground tabular-nums", u.error && "text-destructive")}
-                        >
-                            {u.error ? "Failed" : `${Math.round(u.progress * 100)}%`}
-                        </span>
-                        {u.error && (
+                    <li key={a.fileId}>
+                        <Item variant="outline" size="xs" className={chip}>
+                            <FileText className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
+                            <span className="truncate" title={a.filename}>
+                                {a.filename}
+                            </span>
+                            <span className="shrink-0 text-muted-foreground">{fileSize(a.size)}</span>
                             <Button
                                 type="button"
                                 variant="ghost"
                                 size="icon-xs"
-                                onClick={() => onRetry(u)}
-                                aria-label={`Try ${u.name} again`}
+                                onClick={() => onRemove(a.fileId)}
+                                aria-label={`Remove ${a.filename}`}
                             >
-                                <RotateCw aria-hidden />
+                                <X aria-hidden />
                             </Button>
-                        )}
-                        <Button
-                            type="button"
-                            variant="ghost"
-                            size="icon-xs"
-                            onClick={() => onCancel(u)}
-                            aria-label={u.error ? `Remove ${u.name}` : `Cancel ${u.name}`}
-                        >
-                            <X aria-hidden />
-                        </Button>
-                        {!u.error && (
-                            <span
-                                className="absolute inset-x-0 bottom-0 h-0.5 origin-left bg-info transition-transform"
-                                style={{ transform: `scaleX(${u.progress})` }}
-                                aria-hidden
-                            />
-                        )}
+                        </Item>
+                    </li>
+                ))}
+                {uploads.map((u) => (
+                    <li key={u.key}>
+                        <Tip label={u.error ?? u.name}>
+                            <Item variant="outline" size="xs" className={cn(chip, u.error && "border-destructive/60")}>
+                                <span className="truncate">{u.name}</span>
+                                <span
+                                    className={cn(
+                                        "shrink-0 text-muted-foreground tabular-nums",
+                                        u.error && "text-destructive",
+                                    )}
+                                >
+                                    {u.error ? "Failed" : `${Math.round(u.progress * 100)}%`}
+                                    {u.error && <span className="sr-only">: {u.error}</span>}
+                                </span>
+                                {u.error && (
+                                    <Button
+                                        type="button"
+                                        variant="ghost"
+                                        size="icon-xs"
+                                        onClick={() => onRetry(u)}
+                                        aria-label={`Try ${u.name} again`}
+                                    >
+                                        <RotateCw aria-hidden />
+                                    </Button>
+                                )}
+                                <Button
+                                    type="button"
+                                    variant="ghost"
+                                    size="icon-xs"
+                                    onClick={() => onCancel(u)}
+                                    aria-label={u.error ? `Remove ${u.name}` : `Cancel ${u.name}`}
+                                >
+                                    <X aria-hidden />
+                                </Button>
+                                {!u.error && (
+                                    <Progress
+                                        value={Math.round(u.progress * 100)}
+                                        aria-label={`Uploading ${u.name}`}
+                                        className="absolute inset-x-0 bottom-0 gap-0 **:data-[slot=progress-indicator]:bg-info **:data-[slot=progress-track]:h-0.5 **:data-[slot=progress-track]:rounded-none"
+                                    />
+                                )}
+                            </Item>
+                        </Tip>
                     </li>
                 ))}
             </ul>

@@ -2,6 +2,7 @@
 
 import { FilePen, Paperclip, Trash2 } from "lucide-react";
 import { toast } from "sonner";
+import { RowButton } from "@/components/common/flat-card";
 import { IconButton } from "@/components/common/icon-button";
 import { EmptyState, ErrorState } from "@/components/common/page-header";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -65,9 +66,8 @@ export function DraftsList() {
         <ul aria-label="Drafts">
             {drafts.data.map((d) => (
                 <li key={d.id} className="flex items-center gap-2 border-b pr-2 hover:bg-muted/60">
-                    <button
-                        type="button"
-                        className="min-w-0 flex-1 px-4 py-[var(--row-py)] text-left"
+                    <RowButton
+                        className="flex-1 flex-col items-stretch gap-0 hover:bg-transparent dark:hover:bg-transparent"
                         onClick={() => compose.open(initFromDraft(d))}
                     >
                         <div className="flex items-baseline gap-2 text-sm">
@@ -95,7 +95,7 @@ export function DraftsList() {
                         <p className="truncate text-xs text-muted-foreground">
                             {plainText(stripLegacySignature(d.html)) || "Empty"}
                         </p>
-                    </button>
+                    </RowButton>
                     <IconButton label="Delete draft" onClick={() => discard(d)} disabled={remove.isPending}>
                         <Trash2 aria-hidden />
                     </IconButton>

@@ -3,9 +3,12 @@
 import { CheckCircle2, Merge } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
+import { FlatCard } from "@/components/common/flat-card";
 import { EmptyState, ErrorState } from "@/components/common/page-header";
 import { Button } from "@/components/ui/button";
+import { CardDescription, CardHeader } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Label } from "@/components/ui/label";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
@@ -75,19 +78,19 @@ function Group({ group, canMerge }: { group: DuplicateGroups["groups"][number]; 
     };
 
     return (
-        <section className="rounded-lg border">
-            <header className="flex items-center justify-between gap-2 border-b bg-muted/40 px-3 py-1.5">
-                <h3 className="text-xs font-medium text-muted-foreground">{group.reason}</h3>
+        <FlatCard className="shrink-0 bg-transparent">
+            <CardHeader className="flex items-center justify-between gap-2 rounded-none border-b bg-muted/40 px-3 py-1.5 [.border-b]:pb-1.5">
+                <CardDescription className="text-xs font-medium">{group.reason}</CardDescription>
                 {canMerge && (
                     <Button size="xs" onClick={() => void run()} disabled={busy}>
                         {busy ? <Spinner data-icon="inline-start" /> : <Merge data-icon="inline-start" />}
                         Merge into the selected one
                     </Button>
                 )}
-            </header>
+            </CardHeader>
             <RadioGroup value={keep} onValueChange={(v) => setKeep(v as string)} className="gap-0 divide-y">
                 {group.contacts.map((c) => (
-                    <label key={c.id} className="flex items-center gap-3 px-3 py-2 text-sm">
+                    <Label key={c.id} className="gap-3 px-3 py-2 leading-normal font-normal">
                         <RadioGroupItem value={c.id} disabled={!canMerge} aria-label={`Keep ${c.name || c.email}`} />
                         <span className="min-w-0 flex-1">
                             <span className="block truncate font-medium">{c.name || c.email}</span>
@@ -98,9 +101,9 @@ function Group({ group, canMerge }: { group: DuplicateGroups["groups"][number]; 
                         <span className="shrink-0 text-xs text-muted-foreground">
                             {c.lastContactedAt ? `Emailed ${listTime(c.lastContactedAt)}` : "Never emailed"}
                         </span>
-                    </label>
+                    </Label>
                 ))}
             </RadioGroup>
-        </section>
+        </FlatCard>
     );
 }

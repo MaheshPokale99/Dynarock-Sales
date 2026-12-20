@@ -4,6 +4,7 @@ import { FileText, Settings2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { toast } from "sonner";
+import { Tip } from "@/components/common/tip";
 import { Button } from "@/components/ui/button";
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -39,20 +40,21 @@ export function TemplatePicker({
 
     return (
         <Popover open={open} onOpenChange={setOpen}>
-            <PopoverTrigger
-                render={
-                    <Button
-                        type="button"
-                        variant="ghost"
-                        size="icon"
-                        disabled={busy}
-                        aria-label="Insert a template"
-                        title="Insert a template"
-                    />
-                }
-            >
-                {busy ? <Spinner /> : <FileText aria-hidden />}
-            </PopoverTrigger>
+            <Tip label="Insert a template">
+                <PopoverTrigger
+                    render={
+                        <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon"
+                            disabled={busy}
+                            aria-label="Insert a template"
+                        />
+                    }
+                >
+                    {busy ? <Spinner /> : <FileText aria-hidden />}
+                </PopoverTrigger>
+            </Tip>
             <PopoverContent side="top" align="start" className="w-80 p-0">
                 <Command>
                     <CommandInput placeholder="Find a template…" />

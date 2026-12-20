@@ -1,6 +1,8 @@
 "use client";
 
 import { useState } from "react";
+import { DateTimePicker } from "@/components/common/date-picker";
+import { Tip } from "@/components/common/tip";
 import { Button } from "@/components/ui/button";
 import {
     Dialog,
@@ -21,7 +23,6 @@ import {
     DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Field, FieldError, FieldLabel } from "@/components/ui/field";
-import { Input } from "@/components/ui/input";
 import { usePreferences } from "@/hooks/use-preferences";
 import { fromLocalInput, snoozeOptions, toLocalInput, whenLabel } from "@/lib/datetime";
 
@@ -45,7 +46,9 @@ export function SnoozeMenu({
     return (
         <>
             <DropdownMenu onOpenChange={(open) => open && setChoices(snoozeOptions(scheduleHour))}>
-                <DropdownMenuTrigger render={trigger}>{children}</DropdownMenuTrigger>
+                <Tip label="Snooze">
+                    <DropdownMenuTrigger render={trigger}>{children}</DropdownMenuTrigger>
+                </Tip>
                 <DropdownMenuContent align="end" className="min-w-60">
                     <DropdownMenuGroup>
                         <DropdownMenuLabel>Hide until</DropdownMenuLabel>
@@ -78,12 +81,12 @@ export function SnoozeMenu({
                     </DialogHeader>
                     <Field>
                         <FieldLabel htmlFor="snooze-at">Date and time</FieldLabel>
-                        <Input
+                        <DateTimePicker
                             id="snooze-at"
-                            type="datetime-local"
+                            label="Date and time"
                             value={value}
-                            onChange={(e) => setValue(e.target.value)}
-                            aria-invalid={past}
+                            onChange={setValue}
+                            invalid={past}
                         />
                         {past && <FieldError>Pick a time in the future.</FieldError>}
                     </Field>

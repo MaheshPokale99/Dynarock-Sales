@@ -22,6 +22,7 @@ import type { MessageDoc, ThreadDoc } from "../mail/mail.model.js";
 import type { MailRepository } from "../mail/mail.repository.js";
 import type { FilesService } from "../files/files.service.js";
 import type { MailService, SendInput } from "../mail/mail.service.js";
+import type { ContentChanges } from "../content/content.types.js";
 import type { UsersRepository } from "../users/users.repository.js";
 import type { User } from "../users/users.types.js";
 import {
@@ -55,13 +56,14 @@ export const DEFAULT_SEQUENCE = {
     steps: [
         {
             delayDays: 3,
-            instruction: "A short, friendly bump. Mention there is a free plan and ask if they had a chance to look.",
+            instruction:
+                "A short, friendly bump. Ask if they had a chance to look, and mention that a college can start small and add modules later.",
             fixedText: "",
         },
         {
             delayDays: 4,
             instruction:
-                "Share one Dynarock benefit that fits their role (use KNOWLEDGE and the recipient's role) and ask for a 20-minute demo.",
+                "Share one Dynarock benefit that fits their role (use KNOWLEDGE and the recipient's role) and ask for a 20-minute demo with their team.",
             fixedText: "",
         },
         {
@@ -71,6 +73,11 @@ export const DEFAULT_SEQUENCE = {
         },
     ] satisfies SequenceStep[],
 };
+
+const EARLIER_INSTRUCTIONS = [
+    "A short, friendly bump. Mention there is a free plan and ask if they had a chance to look.",
+    "Share one Dynarock benefit that fits their role (use KNOWLEDGE and the recipient's role) and ask for a 20-minute demo.",
+];
 
 const toSettingsDto = (s: SettingsDoc) => ({
     automationPaused: s.automationPaused,
@@ -215,6 +222,22 @@ export class AutomationService {
             await this.deps.models.Settings.updateOne({ _id: SETTINGS_ID }, { $set: { defaultSequenceId: seq._id } });
         }
         return true;
+    }
+
+    async updateDefaultPlan(apply: boolean): Promise<ContentChanges> {
+        const plans = await this.deps.models.Sequence.find({
+            "steps.instruction": { $in: EARLIER_INSTRUCTIONS },
+        }).lean<SequenceDoc[]>();
+        if (apply) {
+            for (const [i, old] of EARLIER_INSTRUCTIONS.entries()) {
+                await this.deps.models.Sequence.updateMany(
+                    { "steps.instruction": old },
+                    { $set: { "steps.$[step].instruction": DEFAULT_SEQUENCE.steps[i]!.instruction } },
+                    { arrayFilters: [{ "step.instruction": old }] },
+                );
+            }
+        }
+        return { updated: plans.map((p) => p.name), added: [], kept: [] };
     }
 
     // ---------- sending from Compose ----------

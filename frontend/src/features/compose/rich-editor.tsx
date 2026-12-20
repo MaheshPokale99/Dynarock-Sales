@@ -22,6 +22,7 @@ import {
 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { IconButton } from "@/components/common/icon-button";
+import { Tip } from "@/components/common/tip";
 import { Button } from "@/components/ui/button";
 import {
     DropdownMenu,
@@ -84,20 +85,21 @@ function LinkButton({ editor, active }: { editor: Editor; active: boolean }) {
                 setOpen(next);
             }}
         >
-            <PopoverTrigger
-                render={
-                    <Button
-                        type="button"
-                        variant="ghost"
-                        size="icon-sm"
-                        aria-label={active ? "Edit link" : "Insert link"}
-                        title={active ? "Edit link" : "Insert link"}
-                        className={cn(active && "bg-muted")}
-                    />
-                }
-            >
-                <Link2 aria-hidden />
-            </PopoverTrigger>
+            <Tip label={active ? "Edit link" : "Insert link"}>
+                <PopoverTrigger
+                    render={
+                        <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon-sm"
+                            aria-label={active ? "Edit link" : "Insert link"}
+                            className={cn(active && "bg-muted")}
+                        />
+                    }
+                >
+                    <Link2 aria-hidden />
+                </PopoverTrigger>
+            </Tip>
             <PopoverContent className="w-80" align="start" side="top">
                 <form
                     className="space-y-3"
@@ -223,24 +225,20 @@ export function EditorToolbar({ editor, className }: { editor: Editor; className
             </DropdownMenu>
             {divider}
             {toggles.map(({ key, icon: Icon, label, run }) => (
-                <Toggle key={key} size="sm" pressed={state[key]} onPressedChange={run} aria-label={label} title={label}>
-                    <Icon aria-hidden />
-                </Toggle>
+                <Tip key={key} label={label}>
+                    <Toggle size="sm" pressed={state[key]} onPressedChange={run} aria-label={label}>
+                        <Icon aria-hidden />
+                    </Toggle>
+                </Tip>
             ))}
             <DropdownMenu>
-                <DropdownMenuTrigger
-                    render={
-                        <Button
-                            type="button"
-                            variant="ghost"
-                            size="icon-sm"
-                            aria-label="Text colour"
-                            title="Text colour"
-                        />
-                    }
-                >
-                    <Palette aria-hidden style={{ color: state.color ?? undefined }} />
-                </DropdownMenuTrigger>
+                <Tip label="Text colour">
+                    <DropdownMenuTrigger
+                        render={<Button type="button" variant="ghost" size="icon-sm" aria-label="Text colour" />}
+                    >
+                        <Palette aria-hidden style={{ color: state.color ?? undefined }} />
+                    </DropdownMenuTrigger>
+                </Tip>
                 <DropdownMenuContent side="top" align="start" className="min-w-36">
                     {COLORS.map((c) => (
                         <DropdownMenuItem key={c.value} onClick={() => chain().setColor(c.value).run()}>
@@ -253,16 +251,20 @@ export function EditorToolbar({ editor, className }: { editor: Editor; className
             </DropdownMenu>
             {divider}
             {blocks.map(({ key, icon: Icon, label, run }) => (
-                <Toggle key={key} size="sm" pressed={state[key]} onPressedChange={run} aria-label={label} title={label}>
-                    <Icon aria-hidden />
-                </Toggle>
+                <Tip key={key} label={label}>
+                    <Toggle size="sm" pressed={state[key]} onPressedChange={run} aria-label={label}>
+                        <Icon aria-hidden />
+                    </Toggle>
+                </Tip>
             ))}
             <DropdownMenu>
-                <DropdownMenuTrigger
-                    render={<Button type="button" variant="ghost" size="icon-sm" aria-label="Align" title="Align" />}
-                >
-                    <AlignIcon aria-hidden />
-                </DropdownMenuTrigger>
+                <Tip label="Align">
+                    <DropdownMenuTrigger
+                        render={<Button type="button" variant="ghost" size="icon-sm" aria-label="Align" />}
+                    >
+                        <AlignIcon aria-hidden />
+                    </DropdownMenuTrigger>
+                </Tip>
                 <DropdownMenuContent side="top" align="start" className="min-w-32">
                     <DropdownMenuItem onClick={() => chain().setTextAlign("left").run()}>
                         <AlignLeft aria-hidden />

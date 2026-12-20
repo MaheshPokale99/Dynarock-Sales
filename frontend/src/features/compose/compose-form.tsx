@@ -7,6 +7,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { toast } from "sonner";
 import { IconButton } from "@/components/common/icon-button";
+import { Tip } from "@/components/common/tip";
 import {
     AlertDialog,
     AlertDialogAction,
@@ -18,6 +19,8 @@ import {
     AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
 import { useMe } from "@/hooks/use-auth";
 import { useAutomationSettings, useSequences } from "@/hooks/use-automation";
@@ -364,9 +367,9 @@ export function ComposeForm({
     }[saveStatus];
 
     return (
-        <div
+        <Card
             className={cn(
-                "relative flex min-h-0 flex-1 flex-col bg-card",
+                "relative min-h-0 flex-1 gap-0 overflow-visible rounded-none py-0 ring-0",
                 variant === "inline" && "rounded-lg border shadow-sm",
             )}
             onKeyDown={(e) => {
@@ -429,8 +432,8 @@ export function ComposeForm({
                 <RecipientInput label="Bcc" value={bcc} onChange={touch(setBcc)} autoFocus={!init.bcc?.length} />
             )}
             {(variant === "window" || !isReply) && (
-                <input
-                    className="border-b bg-transparent px-3 py-1.5 text-sm font-medium outline-none placeholder:font-normal placeholder:text-muted-foreground"
+                <Input
+                    className="rounded-none border-0 border-b bg-transparent! px-3 font-medium placeholder:font-normal focus-visible:border-border focus-visible:ring-0"
                     placeholder="Subject"
                     maxLength={300}
                     value={subject}
@@ -516,7 +519,7 @@ export function ComposeForm({
                 >
                     <ALargeSmall aria-hidden />
                 </IconButton>
-                <input
+                <Input
                     ref={fileInput}
                     type="file"
                     multiple
@@ -544,20 +547,27 @@ export function ComposeForm({
                 <IconButton label="Preview" shortcut="Ctrl Shift P" size="icon" onClick={() => setPreview(sendInput())}>
                     <Eye aria-hidden />
                 </IconButton>
-                <button
-                    type="button"
-                    className={cn(
-                        "ml-auto flex min-w-0 items-center gap-1 truncate pr-1 text-xs text-muted-foreground",
-                        saveStatus === "failed" ? "text-destructive" : "pointer-events-none",
-                    )}
-                    onClick={() => void saver.flush()}
-                    tabIndex={saveStatus === "failed" ? 0 : -1}
-                    title={saveStatus === "failed" ? "Kept on this computer. Click to try again now." : undefined}
+                <div
+                    className="ml-auto flex min-w-0 items-center pr-1 text-xs text-muted-foreground"
                     aria-live="polite"
                 >
-                    {saveStatus === "failed" && <CloudAlert className="size-3.5 shrink-0" aria-hidden />}
-                    <span className="truncate">{statusText}</span>
-                </button>
+                    {saveStatus === "failed" ? (
+                        <Tip label="Kept on this computer. Click to try again now.">
+                            <Button
+                                type="button"
+                                variant="ghost"
+                                size="xs"
+                                className="min-w-0 shrink text-destructive hover:text-destructive"
+                                onClick={() => void saver.flush()}
+                            >
+                                <CloudAlert aria-hidden />
+                                <span className="truncate">{statusText}</span>
+                            </Button>
+                        </Tip>
+                    ) : (
+                        <span className="truncate">{statusText}</span>
+                    )}
+                </div>
                 <IconButton label="Discard draft" size="icon" onClick={discard}>
                     <Trash2 aria-hidden />
                 </IconButton>
@@ -600,6 +610,6 @@ export function ComposeForm({
                     </AlertDialogFooter>
                 </AlertDialogContent>
             </AlertDialog>
-        </div>
+        </Card>
     );
 }

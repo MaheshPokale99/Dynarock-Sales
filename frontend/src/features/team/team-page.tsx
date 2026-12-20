@@ -2,6 +2,7 @@
 
 import { Users } from "lucide-react";
 import { useState } from "react";
+import { FlatCard } from "@/components/common/flat-card";
 import { EmptyState, ErrorState, PageHeader } from "@/components/common/page-header";
 import { UserAvatar } from "@/components/common/user-avatar";
 import { Badge } from "@/components/ui/badge";
@@ -93,7 +94,7 @@ function MembersTable({
     onInvite: (invitation: Invitation) => void;
 }) {
     return (
-        <div className="overflow-hidden rounded-lg border bg-card">
+        <FlatCard>
             <Table>
                 <TableHeader>
                     <TableRow>
@@ -152,6 +153,6 @@ function MembersTable({
                     ))}
                 </TableBody>
             </Table>
-        </div>
+        </FlatCard>
     );
 }

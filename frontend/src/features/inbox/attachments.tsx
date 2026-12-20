@@ -4,10 +4,13 @@ import { useQuery } from "@tanstack/react-query";
 import { Download, FileArchive, FileImage, FileSpreadsheet, FileText, Paperclip, type LucideIcon } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
+import { FlatCard, RowButton } from "@/components/common/flat-card";
 import { IconButton } from "@/components/common/icon-button";
 import { ErrorState } from "@/components/common/page-header";
+import { Tip } from "@/components/common/tip";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Item } from "@/components/ui/item";
 import { Spinner } from "@/components/ui/spinner";
 import { api, errorMessage, type Message, type MessageAttachment } from "@/lib/api";
 import { fileSize } from "@/lib/mail-format";
@@ -65,27 +68,31 @@ export function MessageAttachments({ message }: { message: Message }) {
                     const Icon = iconFor(a);
                     const viewable = kindOf(a) !== null;
                     return (
-                        <li key={a.index} className="flex max-w-72 items-center rounded-lg border bg-background">
-                            <button
-                                type="button"
-                                className="flex min-w-0 items-center gap-2 rounded-l-lg py-1.5 pr-1 pl-2.5 text-left hover:bg-muted"
-                                onClick={() => (viewable ? setPreview(a) : void download(a))}
-                                title={viewable ? `Open ${a.filename}` : `Download ${a.filename}`}
-                            >
-                                <Icon className="size-5 shrink-0 text-info" aria-hidden />
-                                <span className="min-w-0">
-                                    <span className="block truncate text-sm">{a.filename}</span>
-                                    <span className="block text-xs text-muted-foreground">{fileSize(a.size)}</span>
-                                </span>
-                            </button>
-                            <IconButton
-                                label={`Download ${a.filename}`}
-                                onClick={() => void download(a)}
-                                disabled={busy === a.index}
-                                className="mx-1"
-                            >
-                                {busy === a.index ? <Spinner /> : <Download aria-hidden />}
-                            </IconButton>
+                        <li key={a.index}>
+                            <Item variant="outline" className="w-auto max-w-72 flex-nowrap gap-0 bg-background p-0">
+                                <Tip label={viewable ? `Open ${a.filename}` : `Download ${a.filename}`}>
+                                    <RowButton
+                                        className="gap-2 rounded-l-lg py-1.5 pr-1 pl-2.5"
+                                        onClick={() => (viewable ? setPreview(a) : void download(a))}
+                                    >
+                                        <Icon className="size-5 shrink-0 text-info" aria-hidden />
+                                        <span className="min-w-0">
+                                            <span className="block truncate text-sm">{a.filename}</span>
+                                            <span className="block text-xs text-muted-foreground">
+                                                {fileSize(a.size)}
+                                            </span>
+                                        </span>
+                                    </RowButton>
+                                </Tip>
+                                <IconButton
+                                    label={`Download ${a.filename}`}
+                                    onClick={() => void download(a)}
+                                    disabled={busy === a.index}
+                                    className="mx-1"
+                                >
+                                    {busy === a.index ? <Spinner /> : <Download aria-hidden />}
+                                </IconButton>
+                            </Item>
                         </li>
                     );
                 })}
@@ -148,7 +155,7 @@ function AttachmentPreview({
                     Download
                 </Button>
             </DialogHeader>
-            <div className="flex min-h-0 flex-1 items-center justify-center overflow-auto rounded-lg border bg-muted">
+            <FlatCard className="min-h-0 flex-1 items-center justify-center overflow-auto bg-muted">
                 {query.isError ? (
                     <ErrorState message={errorMessage(query.error)} onRetry={() => void query.refetch()} />
                 ) : kind === "text" && data ? (
@@ -163,7 +170,7 @@ function AttachmentPreview({
                     // eslint-disable-next-line @next/next/no-img-element
                     <img src={url} alt={file.filename} className="max-h-full max-w-full object-contain" />
                 )}
-            </div>
+            </FlatCard>
         </>
     );
 }

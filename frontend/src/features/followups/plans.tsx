@@ -4,11 +4,14 @@ import { ArrowDown, ArrowUp, CalendarClock, Copy, Pencil, Plus, Star, X } from "
 import { useState } from "react";
 import { toast } from "sonner";
 import { ConfirmDelete } from "@/components/common/confirm-delete";
+import { FlatCard } from "@/components/common/flat-card";
 import { IconButton } from "@/components/common/icon-button";
 import { EmptyState, ErrorState } from "@/components/common/page-header";
+import { Tip } from "@/components/common/tip";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { CardContent, CardHeader } from "@/components/ui/card";
 import {
     Dialog,
     DialogClose,
@@ -20,6 +23,7 @@ import {
 } from "@/components/ui/dialog";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
 import { Switch } from "@/components/ui/switch";
@@ -53,15 +57,19 @@ function Track({ steps }: { steps: SequenceStep[] }) {
     return (
         <ol className="flex flex-wrap items-stretch gap-y-2 text-xs" aria-label="Timeline">
             <li className="flex items-center">
-                <span className="rounded-md bg-primary px-2 py-1 font-medium text-primary-foreground">First email</span>
+                <Badge className="h-6 rounded-md">First email</Badge>
             </li>
             {steps.map((s, i) => (
-                <li key={i} className="flex items-center" title={s.fixedText || s.instruction}>
+                <li key={i} className="flex items-center">
                     <span className="h-px w-5 bg-border" aria-hidden />
-                    <span className="rounded-md border bg-background px-2 py-1">
-                        <span className="font-medium">Day {days[i]}</span>
-                        <span className="text-muted-foreground"> {s.fixedText ? "fixed text" : "AI writes"}</span>
-                    </span>
+                    <Tip label={s.fixedText || s.instruction}>
+                        <Badge variant="outline" className="h-6 rounded-md bg-background" tabIndex={0}>
+                            Day {days[i]}
+                            <span className="font-normal text-muted-foreground">
+                                {s.fixedText ? "fixed text" : "AI writes"}
+                            </span>
+                        </Badge>
+                    </Tip>
                 </li>
             ))}
             <li className="flex items-center">
@@ -143,77 +151,86 @@ function PlanDialog({ plan, copy, onClose }: { plan: Sequence | null; copy: bool
                     </div>
                     <ol className="space-y-2.5">
                         {steps.map((s, i) => (
-                            <li key={s.key} className="rounded-lg border">
-                                <div className="flex flex-wrap items-center gap-2 border-b bg-muted/40 py-1 pr-1 pl-3 text-sm">
-                                    <span className="font-medium">Follow-up {i + 1}</span>
-                                    <label className="flex items-center gap-1.5 text-muted-foreground">
-                                        after
-                                        <Input
-                                            type="number"
-                                            min={1}
-                                            max={60}
-                                            className="h-7 w-16"
-                                            value={s.delayDays}
-                                            aria-label={`Days before follow-up ${i + 1}`}
-                                            onChange={(e) =>
-                                                setStep(s.key, {
-                                                    delayDays: Math.min(60, Math.max(1, Number(e.target.value) || 1)),
-                                                })
+                            <li key={s.key}>
+                                <FlatCard className="bg-transparent">
+                                    <CardHeader className="flex flex-wrap items-center gap-2 rounded-none border-b bg-muted/40 py-1 pr-1 pl-3 [.border-b]:pb-1">
+                                        <span className="font-medium">Follow-up {i + 1}</span>
+                                        <Label className="gap-1.5 font-normal text-muted-foreground">
+                                            after
+                                            <Input
+                                                type="number"
+                                                min={1}
+                                                max={60}
+                                                className="h-7 w-16"
+                                                value={s.delayDays}
+                                                aria-label={`Days before follow-up ${i + 1}`}
+                                                onChange={(e) =>
+                                                    setStep(s.key, {
+                                                        delayDays: Math.min(
+                                                            60,
+                                                            Math.max(1, Number(e.target.value) || 1),
+                                                        ),
+                                                    })
+                                                }
+                                            />
+                                            days (day {days[i]})
+                                        </Label>
+                                        <div className="ml-auto flex">
+                                            <IconButton
+                                                label="Move up"
+                                                disabled={i === 0}
+                                                onClick={() => swap(i, i - 1)}
+                                            >
+                                                <ArrowUp aria-hidden />
+                                            </IconButton>
+                                            <IconButton
+                                                label="Move down"
+                                                disabled={i === steps.length - 1}
+                                                onClick={() => swap(i, i + 1)}
+                                            >
+                                                <ArrowDown aria-hidden />
+                                            </IconButton>
+                                            <IconButton
+                                                label="Remove"
+                                                disabled={steps.length === 1}
+                                                onClick={() => setSteps((l) => l.filter((x) => x.key !== s.key))}
+                                            >
+                                                <X aria-hidden />
+                                            </IconButton>
+                                        </div>
+                                    </CardHeader>
+                                    <CardContent className="space-y-2 p-3">
+                                        <ToggleGroup
+                                            value={[s.mode]}
+                                            onValueChange={(v) =>
+                                                v[0] && setStep(s.key, { mode: v[0] as EditableStep["mode"] })
                                             }
-                                        />
-                                        days (day {days[i]})
-                                    </label>
-                                    <div className="ml-auto flex">
-                                        <IconButton label="Move up" disabled={i === 0} onClick={() => swap(i, i - 1)}>
-                                            <ArrowUp aria-hidden />
-                                        </IconButton>
-                                        <IconButton
-                                            label="Move down"
-                                            disabled={i === steps.length - 1}
-                                            onClick={() => swap(i, i + 1)}
+                                            variant="outline"
+                                            size="sm"
+                                            aria-label="Who writes it"
                                         >
-                                            <ArrowDown aria-hidden />
-                                        </IconButton>
-                                        <IconButton
-                                            label="Remove"
-                                            disabled={steps.length === 1}
-                                            onClick={() => setSteps((l) => l.filter((x) => x.key !== s.key))}
-                                        >
-                                            <X aria-hidden />
-                                        </IconButton>
-                                    </div>
-                                </div>
-                                <div className="space-y-2 p-3">
-                                    <ToggleGroup
-                                        value={[s.mode]}
-                                        onValueChange={(v) =>
-                                            v[0] && setStep(s.key, { mode: v[0] as EditableStep["mode"] })
-                                        }
-                                        variant="outline"
-                                        size="sm"
-                                        aria-label="Who writes it"
-                                    >
-                                        <ToggleGroupItem value="ai">AI writes it</ToggleGroupItem>
-                                        <ToggleGroupItem value="fixed">Same text every time</ToggleGroupItem>
-                                    </ToggleGroup>
-                                    {s.mode === "ai" ? (
-                                        <Textarea
-                                            rows={2}
-                                            aria-label="What the AI should write"
-                                            placeholder="Mention the free plan and ask for a 20-minute call"
-                                            value={s.instruction}
-                                            onChange={(e) => setStep(s.key, { instruction: e.target.value })}
-                                        />
-                                    ) : (
-                                        <Textarea
-                                            rows={4}
-                                            aria-label="Email text"
-                                            placeholder="Hi {{contact.firstName}}, did you get a chance to read my last email?"
-                                            value={s.fixedText}
-                                            onChange={(e) => setStep(s.key, { fixedText: e.target.value })}
-                                        />
-                                    )}
-                                </div>
+                                            <ToggleGroupItem value="ai">AI writes it</ToggleGroupItem>
+                                            <ToggleGroupItem value="fixed">Same text every time</ToggleGroupItem>
+                                        </ToggleGroup>
+                                        {s.mode === "ai" ? (
+                                            <Textarea
+                                                rows={2}
+                                                aria-label="What the AI should write"
+                                                placeholder="Mention attendance and exams, and ask for a 20-minute demo"
+                                                value={s.instruction}
+                                                onChange={(e) => setStep(s.key, { instruction: e.target.value })}
+                                            />
+                                        ) : (
+                                            <Textarea
+                                                rows={4}
+                                                aria-label="Email text"
+                                                placeholder="Hi {{contact.firstName}}, did you get a chance to read my last email?"
+                                                value={s.fixedText}
+                                                onChange={(e) => setStep(s.key, { fixedText: e.target.value })}
+                                            />
+                                        )}
+                                    </CardContent>
+                                </FlatCard>
                             </li>
                         ))}
                     </ol>
@@ -284,7 +301,7 @@ export function Plans() {
                 plans.data.map((p) => {
                     const isDefault = settings?.defaultSequenceId === p.id;
                     return (
-                        <section key={p.id} className="space-y-2.5 rounded-lg border bg-card p-4">
+                        <FlatCard key={p.id} className="gap-2.5 p-4">
                             <div className="flex flex-wrap items-center gap-2">
                                 <h3 className="font-medium">{p.name}</h3>
                                 {isDefault && <Badge variant="secondary">Default</Badge>}
@@ -335,7 +352,7 @@ export function Plans() {
                                 )}
                             </div>
                             <Track steps={p.steps} />
-                        </section>
+                        </FlatCard>
                     );
                 })
             )}

@@ -4,9 +4,11 @@ import { Eye, PenLine, Plus, Star, WandSparkles } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { ConfirmDelete } from "@/components/common/confirm-delete";
+import { FlatCard } from "@/components/common/flat-card";
 import { EmptyState } from "@/components/common/page-header";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { CardFooter, CardHeader } from "@/components/ui/card";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
@@ -109,19 +111,16 @@ export function SignaturesSection({ user }: { user: User }) {
                     {list.map((s) => {
                         const isDefault = s.id === user.defaultSignatureId;
                         return (
-                            <div
-                                key={s.id}
-                                className={cn("flex flex-col rounded-lg border bg-card", isDefault && "border-info")}
-                            >
-                                <div className="flex items-center gap-2 border-b px-3 py-2">
+                            <FlatCard key={s.id} className={cn(isDefault && "border-info")}>
+                                <CardHeader className="flex items-center gap-2 rounded-none border-b px-3 py-2 [.border-b]:pb-2">
                                     <span className="truncate text-sm font-medium">{s.name}</span>
                                     {isDefault && <Badge variant="secondary">Default</Badge>}
-                                </div>
+                                </CardHeader>
                                 <SafeHtml
                                     html={s.html}
                                     className="email-editor max-h-48 flex-1 overflow-hidden px-3 py-3"
                                 />
-                                <div className="flex items-center gap-1 border-t px-2 py-1.5">
+                                <CardFooter className="gap-1 bg-transparent px-2 py-1.5">
                                     <Button variant="ghost" size="sm" onClick={() => setEditing(s)}>
                                         <PenLine data-icon="inline-start" />
                                         Edit
@@ -169,8 +168,8 @@ export function SignaturesSection({ user }: { user: User }) {
                                             }
                                         />
                                     </span>
-                                </div>
-                            </div>
+                                </CardFooter>
+                            </FlatCard>
                         );
                     })}
                 </div>
@@ -209,55 +208,56 @@ function SignatureEditor({
 
     return (
         <form
-            className="space-y-3 rounded-lg border bg-card p-4"
             onSubmit={(e) => {
                 e.preventDefault();
                 onSave({ id: signature.id, name: name.trim(), html });
             }}
         >
-            <div className="flex flex-wrap items-end gap-3">
-                <Field className="max-w-64">
-                    <FieldLabel htmlFor="signature-name">Name</FieldLabel>
-                    <Input
-                        id="signature-name"
-                        value={name}
-                        maxLength={60}
-                        onChange={(e) => setName(e.target.value)}
-                        placeholder="Standard, Short, Hindi…"
-                        autoFocus={isNew}
+            <FlatCard className="gap-3 p-4">
+                <div className="flex flex-wrap items-end gap-3">
+                    <Field className="max-w-64">
+                        <FieldLabel htmlFor="signature-name">Name</FieldLabel>
+                        <Input
+                            id="signature-name"
+                            value={name}
+                            maxLength={60}
+                            onChange={(e) => setName(e.target.value)}
+                            placeholder="Standard, Short, Hindi…"
+                            autoFocus={isNew}
+                        />
+                    </Field>
+                    <Button
+                        type="button"
+                        variant="outline"
+                        onClick={() => {
+                            setHtml(onBuild());
+                            setVersion((v) => v + 1);
+                        }}
+                    >
+                        <WandSparkles data-icon="inline-start" />
+                        Rebuild from my profile
+                    </Button>
+                </div>
+                <FlatCard>
+                    <RichEditor
+                        key={version}
+                        initialHtml={html}
+                        onChange={setHtml}
+                        label="Signature"
+                        placeholder="Your name, designation and phone"
+                        className="max-h-80"
                     />
-                </Field>
-                <Button
-                    type="button"
-                    variant="outline"
-                    onClick={() => {
-                        setHtml(onBuild());
-                        setVersion((v) => v + 1);
-                    }}
-                >
-                    <WandSparkles data-icon="inline-start" />
-                    Rebuild from my profile
-                </Button>
-            </div>
-            <div className="overflow-hidden rounded-lg border">
-                <RichEditor
-                    key={version}
-                    initialHtml={html}
-                    onChange={setHtml}
-                    label="Signature"
-                    placeholder="Your name, designation and phone"
-                    className="max-h-80"
-                />
-            </div>
-            <div className="flex justify-end gap-2">
-                <Button type="button" variant="outline" size="sm" onClick={onCancel}>
-                    Cancel
-                </Button>
-                <Button type="submit" size="sm" disabled={saving || !name.trim() || !plainText(html)}>
-                    {saving && <Spinner data-icon="inline-start" />}
-                    Save signature
-                </Button>
-            </div>
+                </FlatCard>
+                <div className="flex justify-end gap-2">
+                    <Button type="button" variant="outline" size="sm" onClick={onCancel}>
+                        Cancel
+                    </Button>
+                    <Button type="submit" size="sm" disabled={saving || !name.trim() || !plainText(html)}>
+                        {saving && <Spinner data-icon="inline-start" />}
+                        Save signature
+                    </Button>
+                </div>
+            </FlatCard>
         </form>
     );
 }

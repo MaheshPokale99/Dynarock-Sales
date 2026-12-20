@@ -14,6 +14,7 @@ import {
     type LucideIcon,
 } from "lucide-react";
 import Link from "next/link";
+import { FlatCard } from "@/components/common/flat-card";
 import { StageBadge } from "@/components/common/stage-badge";
 import type { Activity, ContactStage } from "@/lib/api";
 import { STOP_REASONS } from "@/lib/labels";
@@ -97,46 +98,48 @@ function describe(a: Activity, who: string): { icon: LucideIcon; text: React.Rea
 export function Timeline({ activities, teamNames }: { activities: Activity[]; teamNames: Map<string, string> }) {
     if (activities.length === 0) return <p className="text-sm text-muted-foreground">Nothing yet.</p>;
     return (
-        <ol className="rounded-lg border bg-card px-4 py-3">
-            {activities.map((a, i) => {
-                const who = a.actor.userId ? (teamNames.get(a.actor.userId) ?? "A former member") : "The system";
-                const { icon: Icon, text, body } = describe(a, who);
-                return (
-                    <li key={a.id} className="relative flex gap-3 pb-4 last:pb-0">
-                        {i < activities.length - 1 && (
-                            <span className="absolute top-7 bottom-0 left-3 w-px bg-border" aria-hidden />
-                        )}
-                        <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-muted">
-                            <Icon className="size-3.5 text-muted-foreground" aria-hidden />
-                        </span>
-                        <div className="min-w-0 flex-1 pt-0.5">
-                            <div className="flex flex-wrap items-baseline justify-between gap-x-3 text-sm">
-                                <span>{text}</span>
-                                <time
-                                    dateTime={a.createdAt}
-                                    title={fullTime(a.createdAt)}
-                                    className="text-xs text-muted-foreground"
-                                >
-                                    {listTime(a.createdAt)}
-                                </time>
+        <FlatCard>
+            <ol className="px-4 py-3">
+                {activities.map((a, i) => {
+                    const who = a.actor.userId ? (teamNames.get(a.actor.userId) ?? "A former member") : "The system";
+                    const { icon: Icon, text, body } = describe(a, who);
+                    return (
+                        <li key={a.id} className="relative flex gap-3 pb-4 last:pb-0">
+                            {i < activities.length - 1 && (
+                                <span className="absolute top-7 bottom-0 left-3 w-px bg-border" aria-hidden />
+                            )}
+                            <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-muted">
+                                <Icon className="size-3.5 text-muted-foreground" aria-hidden />
+                            </span>
+                            <div className="min-w-0 flex-1 pt-0.5">
+                                <div className="flex flex-wrap items-baseline justify-between gap-x-3 text-sm">
+                                    <span>{text}</span>
+                                    <time
+                                        dateTime={a.createdAt}
+                                        title={fullTime(a.createdAt)}
+                                        className="text-xs text-muted-foreground"
+                                    >
+                                        {listTime(a.createdAt)}
+                                    </time>
+                                </div>
+                                {body && (
+                                    <p className="mt-1 rounded-md bg-muted/60 px-2.5 py-1.5 text-sm whitespace-pre-wrap">
+                                        {body}
+                                    </p>
+                                )}
+                                {a.threadId && (
+                                    <Link
+                                        href={`/inbox?f=all&t=${a.threadId}`}
+                                        className="text-xs text-info hover:underline"
+                                    >
+                                        Open conversation
+                                    </Link>
+                                )}
                             </div>
-                            {body && (
-                                <p className="mt-1 rounded-md bg-muted/60 px-2.5 py-1.5 text-sm whitespace-pre-wrap">
-                                    {body}
-                                </p>
-                            )}
-                            {a.threadId && (
-                                <Link
-                                    href={`/inbox?f=all&t=${a.threadId}`}
-                                    className="text-xs text-info hover:underline"
-                                >
-                                    Open conversation
-                                </Link>
-                            )}
-                        </div>
-                    </li>
-                );
-            })}
-        </ol>
+                        </li>
+                    );
+                })}
+            </ol>
+        </FlatCard>
     );
 }

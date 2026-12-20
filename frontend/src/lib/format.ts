@@ -41,6 +41,17 @@ export function formatDate(value: string | Date, style: "short" | "medium" | "nu
     return format(d, { day: "numeric", month: "short", ...(style === "medium" ? { year: "numeric" } : {}) });
 }
 
+export function formatCalendarDay(day: string) {
+    if (prefs.dateFormat === "ymd") return day;
+    return new Intl.DateTimeFormat(prefs.dateFormat === "mdy" ? "en-US" : "en-GB", {
+        weekday: "short",
+        day: "numeric",
+        month: "short",
+        year: "numeric",
+        timeZone: "UTC",
+    }).format(new Date(`${day}T00:00:00Z`));
+}
+
 export const formatWeekday = (value: string | Date, style: "short" | "long" = "short") =>
     format(new Date(value), { weekday: style });
 

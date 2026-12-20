@@ -13,7 +13,7 @@ export class FakeAi implements AiModel {
     answers: Record<Kind, unknown> = {
         compose: {
             subject: "Dynarock for your campus",
-            body: "Dear Dr. Rao,\n\nOne platform for admissions, fees and exams.\n\n- Free plan\n- Short demo",
+            body: "Dear Dr. Rao,\n\nOne platform for admissions, fees and exams.\n\n- Start small\n- Short demo",
         },
         rewrite: { body: "Shorter version." },
         classify: {

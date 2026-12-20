@@ -5,6 +5,7 @@ import { ImageOff } from "lucide-react";
 import { useTheme } from "next-themes";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { Item } from "@/components/ui/item";
 import { usePreferences } from "@/hooks/use-preferences";
 import { api, type MessageAttachment } from "@/lib/api";
 import { cn } from "@/lib/utils";
@@ -215,13 +216,13 @@ export function EmailBody({
     return (
         <div>
             {mail.hasRemote && !images && (
-                <div className="mb-2 flex items-center gap-2 rounded-md border bg-muted/60 px-2.5 py-1 text-xs text-muted-foreground">
+                <Item variant="muted" size="xs" className="mb-2 border-border py-1 text-xs text-muted-foreground">
                     <ImageOff className="size-3.5" aria-hidden />
                     Pictures are hidden.
                     <Button variant="link" size="xs" className="h-5 px-0" onClick={() => setAllowImages(true)}>
                         Show pictures
                     </Button>
-                </div>
+                </Item>
             )}
             <div className={cn("overflow-hidden rounded-md", !mail.dark && "bg-white dark:p-3")}>
                 <iframe

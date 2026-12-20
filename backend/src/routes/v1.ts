@@ -8,6 +8,7 @@ import { createTemplatesRoutes } from "../modules/templates/templates.js";
 import { createAnalyticsRoutes } from "../modules/analytics/analytics.http.js";
 import { createAutomationRoutes } from "../modules/automation/automation.http.js";
 import { createAuthRoutes } from "../modules/auth/auth.routes.js";
+import { createContentRoutes } from "../modules/content/content.js";
 import { createKnowledgeRoutes } from "../modules/knowledge/knowledge.js";
 import { createContactsRoutes } from "../modules/contacts/contacts.http.js";
 import { createOrganizationsRoutes } from "../modules/organizations/organizations.http.js";
@@ -56,6 +57,7 @@ export function createV1Routes({ config, controllers, services }: Container) {
         .route("/organizations", createOrganizationsRoutes(controllers.organizations))
         .route("/knowledge", createKnowledgeRoutes(controllers.knowledge))
         .route("/templates", createTemplatesRoutes(controllers.templates))
+        .route("/content", createContentRoutes(controllers.content))
         .route("/workspace", createWorkspaceRoutes(controllers.workspace))
         .route("/reminders", createRemindersRoutes(controllers.reminders))
         .route("/search", createSearchRoutes(controllers.search))

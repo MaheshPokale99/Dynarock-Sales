@@ -3,6 +3,8 @@
 import { Sparkles } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
+import { DateTimePicker } from "@/components/common/date-picker";
+import { FlatCard } from "@/components/common/flat-card";
 import { Button } from "@/components/ui/button";
 import {
     Dialog,
@@ -88,17 +90,17 @@ export function ScheduledEditDialog({ item, onClose }: { item: ScheduledEmail; o
                     </DialogTitle>
                     <DialogDescription>{item.thread?.subject ?? item.subject}</DialogDescription>
                 </DialogHeader>
-                <div className="overflow-hidden rounded-lg border">
+                <FlatCard className="shrink-0 bg-transparent">
                     <RecipientInput label="To" value={to} onChange={setTo} />
                     <Input
-                        className="rounded-none border-0 border-b shadow-none focus-visible:ring-0"
+                        className="rounded-none border-0 border-b bg-transparent! px-3 shadow-none focus-visible:border-border focus-visible:ring-0"
                         value={subject}
                         onChange={(e) => setSubject(e.target.value)}
                         aria-label="Subject"
                         placeholder="Subject"
                     />
                     <RichEditor key={version} className="max-h-[45svh]" initialHtml={html} onChange={setHtml} />
-                </div>
+                </FlatCard>
                 <AiWarnings warnings={warnings} />
                 {item.attachmentCount > 0 && (
                     <p className="text-xs text-muted-foreground">
@@ -109,13 +111,13 @@ export function ScheduledEditDialog({ item, onClose }: { item: ScheduledEmail; o
                 <DialogFooter className="items-end sm:justify-between">
                     <Field className="w-auto" data-invalid={Boolean(error)}>
                         <FieldLabel htmlFor="send-at">Send at</FieldLabel>
-                        <Input
+                        <DateTimePicker
                             id="send-at"
-                            type="datetime-local"
+                            label="Send at"
                             value={sendAt}
-                            aria-invalid={Boolean(error)}
-                            onChange={(e) => {
-                                setSendAt(e.target.value);
+                            invalid={Boolean(error)}
+                            onChange={(next) => {
+                                setSendAt(next);
                                 setError("");
                             }}
                         />

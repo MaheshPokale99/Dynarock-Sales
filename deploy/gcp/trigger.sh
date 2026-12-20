@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Creates the Cloud Run continuous deployment trigger from trigger.yaml, then stores its id in _TRIGGER_ID. Safe to re-run.
+# Creates the Cloud Run continuous deployment trigger from trigger.yaml. Safe to re-run.
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 
 TRIGGER="$(sed -n 's/^name: //p' "$DIR/trigger.yaml" | tr -d '\r')"
@@ -22,7 +22,6 @@ EOF
 fi
 
 id="$(value gcloud builds triggers describe "$TRIGGER" --region global --format='value(id)')"
-gcloud builds triggers update github "$TRIGGER" --region global --update-substitutions "_TRIGGER_ID=$id" >/dev/null
 
 log "Done. Pushes to main that change backend/ now deploy $API_SERVICE (trigger id $id)."
 echo "Run it by hand: gcloud builds triggers run $TRIGGER --region global --branch main"

@@ -70,7 +70,7 @@ describe("AI writing", () => {
         assert.equal(res.status, 200, JSON.stringify(res.body));
         assert.equal(res.body.subject, "Dynarock for your campus");
         assert.match(res.body.html, /^<p>Dear Dr\. Rao,<\/p>/);
-        assert.match(res.body.html, /<ul><li>Free plan<\/li><li>Short demo<\/li><\/ul>/);
+        assert.match(res.body.html, /<ul><li>Start small<\/li><li>Short demo<\/li><\/ul>/);
         assert.deepEqual(res.body.warnings, []);
 
         const prompt = ai.last("compose")!.prompt;
@@ -238,7 +238,7 @@ describe("knowledge base", () => {
         const c = await connectedAdmin();
         const list = (await c.get("/knowledge")).body;
         assert.ok(list.length >= 15);
-        assert.ok(list.some((k: { name: string }) => k.name === "Free plan and demo"));
+        assert.ok(list.some((k: { name: string }) => k.name === "Pricing and proposal"));
 
         const created = await c.post("/knowledge", {
             name: "Pricing",

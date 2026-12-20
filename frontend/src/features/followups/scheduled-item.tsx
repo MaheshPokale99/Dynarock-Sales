@@ -4,6 +4,7 @@ import { Check, ChevronDown, Clock3, Pencil, RotateCcw, Send, ShieldAlert, Spark
 import Link from "next/link";
 import { useState } from "react";
 import { toast } from "sonner";
+import { FlatCard, RowButton } from "@/components/common/flat-card";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import {
     AlertDialog,
@@ -17,6 +18,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { useMe } from "@/hooks/use-auth";
 import { useApproveScheduled, useCancelScheduled, useSendScheduledNow } from "@/hooks/use-automation";
 import { useTeam } from "@/hooks/use-team";
@@ -56,13 +58,12 @@ export function ScheduledItem({ item, showThread = true }: { item: ScheduledEmai
     const body = stripLegacySignature(item.html);
 
     return (
-        <article className={cn("rounded-lg border bg-card", held && "border-warning/60")}>
-            <button
-                type="button"
-                onClick={() => setOpen((v) => !v)}
-                aria-expanded={open}
-                className="flex w-full items-center gap-3 rounded-lg px-3 py-[var(--row-py)] text-left outline-none hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring"
-            >
+        <Collapsible
+            open={open}
+            onOpenChange={setOpen}
+            render={<FlatCard role="article" className={cn(held && "border-warning/60")} />}
+        >
+            <CollapsibleTrigger render={<RowButton className="w-full gap-3 px-3" />}>
                 <span className="flex w-44 shrink-0 items-center gap-1.5 text-sm font-medium whitespace-nowrap max-sm:w-auto">
                     <Clock3 className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
                     {whenLabel(pending ? item.sendAt : item.updatedAt)}
@@ -100,7 +101,7 @@ export function ScheduledItem({ item, showThread = true }: { item: ScheduledEmai
                     )}
                     <ChevronDown className={cn("size-4 text-muted-foreground", open && "rotate-180")} aria-hidden />
                 </span>
-            </button>
+            </CollapsibleTrigger>
 
             {held && (
                 <Alert className="mx-3 mb-3 w-auto border-warning/50">
@@ -110,41 +111,39 @@ export function ScheduledItem({ item, showThread = true }: { item: ScheduledEmai
                 </Alert>
             )}
 
-            {open && (
-                <div className="space-y-3 border-t px-4 py-3">
-                    <dl className="grid grid-cols-[4.5rem_1fr] gap-y-0.5 text-xs">
-                        <dt className="text-muted-foreground">To</dt>
-                        <dd className="wrap-anywhere">{[...item.to, ...item.cc].join(", ")}</dd>
-                        <dt className="text-muted-foreground">Subject</dt>
-                        <dd>{item.subject}</dd>
-                        {item.sequenceName && (
-                            <>
-                                <dt className="text-muted-foreground">Plan</dt>
-                                <dd>{item.sequenceName}</dd>
-                            </>
-                        )}
-                        <dt className="text-muted-foreground">From</dt>
-                        <dd>{team?.find((m) => m.id === item.createdBy)?.name ?? "A teammate"}</dd>
-                        {item.attachmentCount > 0 && (
-                            <>
-                                <dt className="text-muted-foreground">Files</dt>
-                                <dd>
-                                    {item.attachmentCount} attachment{item.attachmentCount === 1 ? "" : "s"}
-                                </dd>
-                            </>
-                        )}
-                    </dl>
-                    <SafeHtml html={body} className="email-editor max-h-72 overflow-y-auto rounded-md border p-3" />
-                    {item.threadId && showThread && (
-                        <Link
-                            href={`/inbox?f=all&t=${item.threadId}`}
-                            className="inline-block text-sm text-info hover:underline"
-                        >
-                            Open conversation
-                        </Link>
+            <CollapsibleContent className="space-y-3 border-t px-4 py-3">
+                <dl className="grid grid-cols-[4.5rem_1fr] gap-y-0.5 text-xs">
+                    <dt className="text-muted-foreground">To</dt>
+                    <dd className="wrap-anywhere">{[...item.to, ...item.cc].join(", ")}</dd>
+                    <dt className="text-muted-foreground">Subject</dt>
+                    <dd>{item.subject}</dd>
+                    {item.sequenceName && (
+                        <>
+                            <dt className="text-muted-foreground">Plan</dt>
+                            <dd>{item.sequenceName}</dd>
+                        </>
                     )}
-                </div>
-            )}
+                    <dt className="text-muted-foreground">From</dt>
+                    <dd>{team?.find((m) => m.id === item.createdBy)?.name ?? "A teammate"}</dd>
+                    {item.attachmentCount > 0 && (
+                        <>
+                            <dt className="text-muted-foreground">Files</dt>
+                            <dd>
+                                {item.attachmentCount} attachment{item.attachmentCount === 1 ? "" : "s"}
+                            </dd>
+                        </>
+                    )}
+                </dl>
+                <SafeHtml html={body} className="email-editor max-h-72 overflow-y-auto rounded-md border p-3" />
+                {item.threadId && showThread && (
+                    <Link
+                        href={`/inbox?f=all&t=${item.threadId}`}
+                        className="inline-block text-sm text-info hover:underline"
+                    >
+                        Open conversation
+                    </Link>
+                )}
+            </CollapsibleContent>
 
             {(open || held || item.status === "failed") && canManage && (pending || item.status === "failed") && (
                 <div className="flex flex-wrap gap-2 border-t px-3 py-2">
@@ -248,6 +247,6 @@ export function ScheduledItem({ item, showThread = true }: { item: ScheduledEmai
                     </AlertDialogFooter>
                 </AlertDialogContent>
             </AlertDialog>
-        </article>
+        </Collapsible>
     );
 }

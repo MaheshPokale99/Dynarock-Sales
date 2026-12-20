@@ -1,4 +1,5 @@
 import { ArrowDownRight, ArrowUpRight } from "lucide-react";
+import { Tip } from "@/components/common/tip";
 import type { Metric } from "@/lib/api";
 import { cn } from "@/lib/utils";
 
@@ -57,8 +58,19 @@ export function StatTile({
 }) {
     return (
         <div className="bg-card px-4 py-3">
-            <div className="text-xs text-muted-foreground" title={hint}>
-                {label}
+            <div className="text-xs text-muted-foreground">
+                {hint ? (
+                    <Tip label={hint}>
+                        <span
+                            tabIndex={0}
+                            className="cursor-help underline decoration-dotted underline-offset-2 outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+                        >
+                            {label}
+                        </span>
+                    </Tip>
+                ) : (
+                    label
+                )}
             </div>
             <div className={cn("text-xl font-semibold", metric.value === null && "text-base text-muted-foreground")}>
                 {metric.value === null ? "No data" : formatMetric(metric.value, format)}

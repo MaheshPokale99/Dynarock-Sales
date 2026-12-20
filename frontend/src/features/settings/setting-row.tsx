@@ -1,9 +1,11 @@
 "use client";
 
 import { useId } from "react";
+import { FlatCard, FlatCardHeader } from "@/components/common/flat-card";
 import { OptionSelect, type Option } from "@/components/common/option-select";
+import { CardFooter } from "@/components/ui/card";
+import { Field, FieldContent, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Switch } from "@/components/ui/switch";
-import { cn } from "@/lib/utils";
 
 export function SettingsSection({
     title,
@@ -44,20 +46,13 @@ export function SettingsGroup({
     className?: string;
 }) {
     return (
-        <div className={cn("overflow-hidden rounded-lg border bg-card", className)}>
-            {title && (
-                <div className="border-b px-4 py-2.5">
-                    <h3 className="text-sm font-semibold">{title}</h3>
-                    {description && <p className="text-xs text-muted-foreground">{description}</p>}
-                </div>
-            )}
+        <FlatCard className={className}>
+            {title && <FlatCardHeader level="h3" title={title} description={description} />}
             <div className="divide-y">{children}</div>
             {footer && (
-                <div className="flex flex-wrap items-center justify-end gap-2 border-t bg-muted/40 px-4 py-2.5">
-                    {footer}
-                </div>
+                <CardFooter className="flex-wrap justify-end gap-2 bg-muted/40 px-4 py-2.5">{footer}</CardFooter>
             )}
-        </div>
+        </FlatCard>
     );
 }
 
@@ -73,15 +68,16 @@ export function SettingRow({
     children: React.ReactNode;
 }) {
     return (
-        <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 px-4 py-2.5">
-            <div className="min-w-0 flex-1 basis-60">
-                <label htmlFor={htmlFor} className="text-sm font-medium">
-                    {label}
-                </label>
-                {description && <p className="text-xs text-muted-foreground">{description}</p>}
-            </div>
+        <Field
+            orientation="horizontal"
+            className="flex-wrap justify-between gap-x-6 gap-y-2 px-4 py-2.5 has-[>[data-slot=field-content]]:items-center"
+        >
+            <FieldContent className="min-w-0 basis-60">
+                <FieldLabel htmlFor={htmlFor}>{label}</FieldLabel>
+                {description && <FieldDescription className="text-xs">{description}</FieldDescription>}
+            </FieldContent>
             <div className="flex shrink-0 items-center gap-2">{children}</div>
-        </div>
+        </Field>
     );
 }
 

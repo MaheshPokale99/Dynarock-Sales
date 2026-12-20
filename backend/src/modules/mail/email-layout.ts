@@ -196,7 +196,7 @@ function footer(brand: EmailBrand, unsubscribeUrl?: string | null): string {
     const site = website(brand);
     const link = (url: string, text: string) =>
         `<a href="${escapeHtml(url)}" target="_blank" class="em-muted" style="color:${MUTED};text-decoration:underline;">${escapeHtml(text)}</a>`;
-    const tagline = brand.tagline ?? "The AI-powered campus operating system";
+    const tagline = brand.tagline ?? "The operating system for your campus";
     const first = [escapeHtml(company(brand)), escapeHtml(tagline)].filter(Boolean).join(" · ");
     const second = [link(site, hostOf(site)), brand.phone ? escapeHtml(brand.phone) : ""].filter(Boolean).join(" · ");
     return [

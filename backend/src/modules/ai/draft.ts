@@ -20,6 +20,8 @@ export function textToEmailHtml(text: string): string {
 }
 
 const FIGURE = /(?:₹|\brs\.?|\binr)\s?\d[\d,]*(?:\.\d+)?|\d+(?:\.\d+)?\s?%|\b\d{1,3}(?:,\d{2,3})+\b|\b\d{4,}\b/gi;
+const FREE_OFFER = /\b(?:free (?:plan|trial|tier|version)|no credit card)\b/i;
+const DISCOUNT = /\bdiscount(?:s|ed)?\b/gi;
 const LINK = /\b(?:https?:\/\/|www\.)[^\s<>"')\]]+/gi;
 const digits = (s: string) => s.replace(/\D/g, "");
 
@@ -42,6 +44,14 @@ export function checkDraft(text: string, sources: string[]): string[] {
         const d = digits(match);
         if (d.length > 0 && !known.has(d)) {
             warnings.add(`“${match.trim()}” isn't in the knowledge base or the conversation. Check it before sending.`);
+        }
+    }
+    if (FREE_OFFER.test(text)) {
+        warnings.add("This mentions a free plan or trial, and Dynarock has none. Check it before sending.");
+    }
+    for (const match of text.match(DISCOUNT) ?? []) {
+        if (!corpus.includes(match.toLowerCase())) {
+            warnings.add(`“${match}” isn't in the knowledge base or the conversation. Check it before sending.`);
         }
     }
     for (const match of text.match(LINK) ?? []) {

@@ -2,6 +2,7 @@
 
 import { CheckCircle2, Sparkles } from "lucide-react";
 import Link from "next/link";
+import { FlatCard, RowItem } from "@/components/common/flat-card";
 import { IntentBadge } from "@/components/common/intent-badge";
 import { EmptyState, ErrorState, PageHeader } from "@/components/common/page-header";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -25,29 +26,28 @@ function History({ status }: { status: Extract<SuggestionStatus, "sent" | "rejec
     if (list.data.length === 0)
         return <EmptyState icon={Sparkles} title={status === "sent" ? "Nothing sent yet" : "Nothing rejected"} />;
     return (
-        <ul className="divide-y overflow-hidden rounded-lg border bg-card">
-            {list.data.map((s) => (
-                <li key={s.id}>
-                    <Link
-                        href={`/inbox?f=all&t=${s.threadId}`}
-                        className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-[var(--row-py)] hover:bg-muted/60"
-                    >
-                        <span className="w-40 truncate text-sm font-medium">
-                            {s.forMessage ? displayName(s.forMessage.from) : "Client"}
-                        </span>
-                        <span className="min-w-40 flex-1 truncate text-sm text-muted-foreground">
-                            {status === "rejected" && s.rejectionReason ? s.rejectionReason : s.thread?.subject}
-                        </span>
-                        {s.intent && <IntentBadge intent={s.intent} />}
-                        {status === "sent" && s.editedBeforeSend && <Badge variant="secondary">Edited</Badge>}
-                        <span className="text-xs text-muted-foreground">
-                            {s.reviewedBy ? `${names.get(s.reviewedBy) ?? "Someone"}, ` : ""}
-                            {s.reviewedAt ? listTime(s.reviewedAt) : ""}
-                        </span>
-                    </Link>
-                </li>
-            ))}
-        </ul>
+        <FlatCard>
+            <ul className="divide-y">
+                {list.data.map((s) => (
+                    <li key={s.id}>
+                        <RowItem render={<Link href={`/inbox?f=all&t=${s.threadId}`} />} className="flex-wrap gap-y-1">
+                            <span className="w-40 truncate text-sm font-medium">
+                                {s.forMessage ? displayName(s.forMessage.from) : "Client"}
+                            </span>
+                            <span className="min-w-40 flex-1 truncate text-sm text-muted-foreground">
+                                {status === "rejected" && s.rejectionReason ? s.rejectionReason : s.thread?.subject}
+                            </span>
+                            {s.intent && <IntentBadge intent={s.intent} />}
+                            {status === "sent" && s.editedBeforeSend && <Badge variant="secondary">Edited</Badge>}
+                            <span className="text-xs text-muted-foreground">
+                                {s.reviewedBy ? `${names.get(s.reviewedBy) ?? "Someone"}, ` : ""}
+                                {s.reviewedAt ? listTime(s.reviewedAt) : ""}
+                            </span>
+                        </RowItem>
+                    </li>
+                ))}
+            </ul>
+        </FlatCard>
     );
 }
 

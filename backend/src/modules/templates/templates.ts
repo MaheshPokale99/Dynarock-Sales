@@ -1,15 +1,18 @@
+import { createHash } from "node:crypto";
 import { Hono, type Context } from "hono";
 import { Schema, Types } from "mongoose";
 import { z } from "zod";
 import { ConflictError, ForbiddenError, NotFoundError } from "../../common/errors/app-error.js";
 import type { AppEnv } from "../../common/http/app-env.js";
-import { parseBody, parseParams } from "../../common/http/request.js";
+import { parseBody, parseParams, parsePatch } from "../../common/http/request.js";
 import { emailAddress, idParams } from "../../common/http/schemas.js";
 import type { Models } from "../../database/models.js";
 import { currentAuth, requireAuth, requireRole } from "../auth/auth.middleware.js";
+import type { ContentChanges } from "../content/content.types.js";
 import type { ContactDoc } from "../contacts/contact.model.js";
 import type { OrganizationDoc } from "../organizations/organization.model.js";
 import type { User } from "../users/users.types.js";
+import { STARTER_TEMPLATES, type StarterTemplate } from "./templates.seed.js";
 
 export const TEMPLATE_CATEGORIES = [
     "intro",
@@ -49,68 +52,11 @@ export const templateSchema = new Schema<TemplateDoc>(
 templateSchema.index({ category: 1, name: 1 });
 
 const FIRST_RUN_TEMPLATES = 4;
-const STARTER_TEMPLATES: Pick<TemplateDoc, "name" | "category" | "subject" | "html">[] = [
-    {
-        name: "Intro to a principal",
-        category: "intro",
-        subject: "One platform for {{organization.name}}",
-        html: "<p>Dear {{contact.firstName}},</p><p>I'm {{sender.firstName}} from Dynarock. We help colleges replace separate ERP, LMS and campus tools with one platform covering admissions, attendance, fees, exams and timetables, with AI insights on top.</p><p>Would a 20-minute demo be useful for you and your team? There is also a free plan to try it first.</p>",
-    },
-    {
-        name: "Demo invitation",
-        category: "demo",
-        subject: "A short Dynarock demo for {{organization.name}}",
-        html: "<p>Hi {{contact.firstName}},</p><p>Thank you for your interest. I'd be happy to show you how Dynarock works for a campus like yours in a 20-minute online demo.</p><p>Which day and time suits you this week or next?</p>",
-    },
-    {
-        name: "After the demo",
-        category: "follow_up",
-        subject: "Thank you for your time",
-        html: "<p>Hi {{contact.firstName}},</p><p>Thank you for joining the demo. As discussed, our team handles the migration from your existing systems, and you can start with the modules you need most.</p><p>Is there anything else you'd like to see, or should we plan the next step together?</p>",
-    },
-    {
-        name: "Proposal sent",
-        category: "proposal",
-        subject: "Dynarock proposal for {{organization.name}}",
-        html: "<p>Dear {{contact.firstName}},</p><p>Please find our proposal attached. It covers the modules we discussed and the onboarding plan for {{organization.name}}.</p><p>I'm happy to walk you through it on a short call whenever convenient.</p>",
-    },
-    {
-        name: "Intro to an IT head",
-        category: "intro",
-        subject: "Fewer systems to maintain at {{organization.name}}",
-        html: "<p>Hi {{contact.firstName}},</p><p>I'm {{sender.firstName}} from Dynarock. Most campus IT teams we meet look after separate ERP, LMS, attendance and fee tools, each with its own logins and support calls.</p><p>Dynarock brings these into one platform, and our team handles the data migration with you.</p><p>Could I show you how it would fit your current setup in a 20-minute call?</p>",
-    },
-    {
-        name: "Gentle follow-up",
-        category: "follow_up",
-        subject: "Following up on my last email",
-        html: "<p>Hi {{contact.firstName}},</p><p>I wanted to check whether you had a chance to look at my earlier email about Dynarock for {{organization.name}}.</p><p>If someone else handles campus software, I'd be grateful if you could point me to them.</p>",
-    },
-    {
-        name: "Last follow-up",
-        category: "follow_up",
-        subject: "Should I close this for now?",
-        html: "<p>Hi {{contact.firstName}},</p><p>I haven't heard back, so I'll assume the timing isn't right and won't keep writing.</p><p>If campus software comes up later at {{organization.name}}, just reply to this email and I'll pick it up from here.</p>",
-    },
-    {
-        name: "Demo confirmation",
-        category: "meeting",
-        subject: "Confirmed: Dynarock demo for {{organization.name}}",
-        html: "<p>Hi {{contact.firstName}},</p><p>Thank you, our demo is confirmed.</p><ul><li><strong>Date and time:</strong> [add date and time]</li><li><strong>Where:</strong> [add meeting link]</li><li><strong>Length:</strong> about 20 minutes, plus questions</li></ul><p>If a colleague from admissions, accounts or IT would like to join, please forward this email to them.</p>",
-    },
-    {
-        name: "Migration plan",
-        category: "onboarding",
-        subject: "Getting {{organization.name}} started on Dynarock",
-        html: "<p>Dear {{contact.firstName}},</p><p>Welcome to Dynarock. Here is how we get started:</p><ol><li>You share your current student, staff and fee data with us.</li><li>We import it and check it together with your team.</li><li>We train the people who will use each module.</li><li>You go live module by module, at your pace.</li></ol><p>Who should we work with on your side for the first step?</p>",
-    },
-    {
-        name: "Thank you for choosing us",
-        category: "thank_you",
-        subject: "Thank you from the Dynarock team",
-        html: "<p>Dear {{contact.firstName}},</p><p>Thank you for choosing Dynarock for {{organization.name}}. We look forward to working with you and your team.</p><p>Whenever you need anything, reply to this email and I'll take care of it.</p>",
-    },
-];
+
+const fingerprint = (t: Pick<TemplateDoc, "subject" | "html">) =>
+    createHash("sha256").update(`${t.subject}\n${t.html}`).digest("hex").slice(0, 16);
+
+const starterFields = ({ name, category, subject, html }: StarterTemplate) => ({ name, category, subject, html });
 
 const toDto = (t: TemplateDoc) => ({
     id: t._id.toHexString(),
@@ -202,7 +148,7 @@ export class TemplatesService {
 
     async seedIfEmpty(): Promise<number> {
         if ((await this.models.Template.countDocuments()) > 0) return 0;
-        const first = STARTER_TEMPLATES.slice(0, FIRST_RUN_TEMPLATES);
+        const first = STARTER_TEMPLATES.slice(0, FIRST_RUN_TEMPLATES).map(starterFields);
         await this.models.Template.insertMany(first);
         return first.length;
     }
@@ -210,8 +156,35 @@ export class TemplatesService {
     async addMissingStarters(): Promise<{ added: number }> {
         const existing = new Set((await this.models.Template.distinct("name")).map((n) => n.toLowerCase()));
         const missing = STARTER_TEMPLATES.filter((t) => !existing.has(t.name.toLowerCase()));
-        if (missing.length) await this.models.Template.insertMany(missing);
+        if (missing.length) await this.models.Template.insertMany(missing.map(starterFields));
         return { added: missing.length };
+    }
+
+    async updateStarters(apply: boolean): Promise<ContentChanges> {
+        const docs = await this.models.Template.find().lean<TemplateDoc[]>();
+        const changes: ContentChanges = { updated: [], added: [], kept: [] };
+        for (const starter of STARTER_TEMPLATES) {
+            const doc = docs.find((d) => d.name.toLowerCase() === starter.name.toLowerCase());
+            if (!doc) {
+                changes.added.push(starter.name);
+                if (apply) await this.models.Template.create(starterFields(starter));
+                continue;
+            }
+            const current = fingerprint(doc);
+            if (current === fingerprint(starter)) continue;
+            if (doc.createdBy || !starter.earlier?.includes(current)) {
+                changes.kept.push(doc.name);
+                continue;
+            }
+            changes.updated.push(starter.name);
+            if (apply) {
+                await this.models.Template.updateOne(
+                    { _id: doc._id, subject: doc.subject, html: doc.html },
+                    { $set: { subject: starter.subject, html: starter.html } },
+                );
+            }
+        }
+        return changes;
     }
 
     // Admins edit any template; others only their own.
@@ -248,9 +221,7 @@ export class TemplatesController {
 
     update = async (c: Context<AppEnv>) => {
         const { user } = currentAuth(c);
-        return c.json(
-            await this.service.update(user, parseParams(c, idParams).id, await parseBody(c, templateBody.partial())),
-        );
+        return c.json(await this.service.update(user, parseParams(c, idParams).id, await parsePatch(c, templateBody)));
     };
 
     remove = async (c: Context<AppEnv>) => {

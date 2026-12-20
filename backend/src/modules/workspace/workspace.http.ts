@@ -50,7 +50,7 @@ const patchBody = z
 const logoBody = z.object({ dataUrl: z.string().max(500_000).nullable() });
 
 const SAMPLE =
-    "<p>Dear Dr. Rao,</p><p>Thank you for your time today. As discussed, Dynarock brings these areas into one place:</p><ul><li><p>Admissions and student records</p></li><li><p>Fees, attendance and exams</p></li></ul><p>Would a short demo next week suit you and your team?</p><p>[[BOOK_DEMO]]</p>";
+    "<p>Dear Dr. Rao,</p><p>Thank you for your time today. As discussed, Dynarock brings these areas into one place:</p><ul><li><p>Attendance, exams and student records</p></li><li><p>Fees, library and hostel</p></li></ul><p>Would a short demo next week suit you and your team?</p><p>[[BOOK_DEMO]]</p>";
 
 export class WorkspaceController {
     constructor(private readonly service: WorkspaceService) {}

@@ -3,9 +3,11 @@
 import { Bell, CalendarClock, Check, Mail, Reply, Sparkles, TriangleAlert, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { toast } from "sonner";
+import { FlatCard, FlatCardHeader, RowItem } from "@/components/common/flat-card";
 import { IconButton } from "@/components/common/icon-button";
 import { IntentBadge } from "@/components/common/intent-badge";
 import { ErrorState } from "@/components/common/page-header";
+import { Item } from "@/components/ui/item";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useToday } from "@/hooks/use-analytics";
 import { useReminders, useUpdateReminder } from "@/hooks/use-reminders";
@@ -29,9 +31,10 @@ function Action({
     urgent?: boolean;
 }) {
     return (
-        <Link
-            href={href}
-            className="flex items-center gap-3 rounded-lg border bg-card px-3 py-2.5 hover:border-info/50 hover:bg-muted/40"
+        <Item
+            variant="outline"
+            render={<Link href={href} />}
+            className="flex-nowrap gap-3 bg-card hover:border-info/50"
         >
             <Icon
                 className={cn(
@@ -51,7 +54,7 @@ function Action({
                 </span>
                 <span className="block text-xs text-muted-foreground">{label}</span>
             </span>
-        </Link>
+        </Item>
     );
 }
 
@@ -99,18 +102,15 @@ export function TodayPanel() {
                 />
             </div>
             <div className="grid gap-3 lg:grid-cols-[3fr_2fr]">
-                <div className="min-w-0 rounded-lg border bg-card">
-                    <h2 className="border-b px-4 py-2 text-sm font-semibold">Longest waiting for our reply</h2>
+                <FlatCard className="min-w-0">
+                    <FlatCardHeader title="Longest waiting for our reply" />
                     {t.waiting.length === 0 ? (
                         <p className="px-4 py-6 text-sm text-muted-foreground">Everyone has an answer.</p>
                     ) : (
                         <ul className="divide-y">
                             {t.waiting.map((w) => (
                                 <li key={w.id}>
-                                    <Link
-                                        href={`/inbox?f=needs_reply&t=${w.id}`}
-                                        className="flex items-center gap-3 px-4 py-2 text-sm hover:bg-muted/50"
-                                    >
+                                    <RowItem render={<Link href={`/inbox?f=needs_reply&t=${w.id}`} />} className="py-2">
                                         <span className="w-32 shrink-0 truncate font-medium sm:w-36">
                                             {w.participants[0] ? displayName(w.participants[0]) : "Client"}
                                         </span>
@@ -125,14 +125,14 @@ export function TodayPanel() {
                                         <span className="shrink-0 text-xs text-muted-foreground">
                                             {timeAgo(w.lastMessageAt)}
                                         </span>
-                                    </Link>
+                                    </RowItem>
                                 </li>
                             ))}
                         </ul>
                     )}
-                </div>
-                <div id="reminders" className="min-w-0 scroll-mt-4 rounded-lg border bg-card">
-                    <h2 className="border-b px-4 py-2 text-sm font-semibold">Your reminders</h2>
+                </FlatCard>
+                <FlatCard id="reminders" className="min-w-0 scroll-mt-4">
+                    <FlatCardHeader title="Your reminders" />
                     {due.length === 0 ? (
                         <p className="px-4 py-6 text-sm text-muted-foreground">
                             None set. Add one from a contact or a conversation.
@@ -179,7 +179,7 @@ export function TodayPanel() {
                             ))}
                         </ul>
                     )}
-                </div>
+                </FlatCard>
             </div>
         </section>
     );

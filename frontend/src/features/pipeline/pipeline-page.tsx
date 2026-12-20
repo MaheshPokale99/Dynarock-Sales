@@ -4,11 +4,14 @@ import { Building2, EllipsisVertical, PenSquare } from "lucide-react";
 import Link from "next/link";
 import { useRef, useState } from "react";
 import { toast } from "sonner";
+import { FlatCard } from "@/components/common/flat-card";
 import { ErrorState, PageHeader } from "@/components/common/page-header";
 import { SearchField } from "@/components/common/search-field";
 import { StageDot } from "@/components/common/stage-badge";
+import { Tip } from "@/components/common/tip";
 import { UserAvatar } from "@/components/common/user-avatar";
 import { Button } from "@/components/ui/button";
+import { CardHeader } from "@/components/ui/card";
 import {
     DropdownMenu,
     DropdownMenuContent,
@@ -65,78 +68,83 @@ function ContactCard({
                 onDragStart();
             }}
             onDragEnd={onDragEnd}
-            className={cn(
-                "cursor-grab rounded-md border bg-card p-2.5 shadow-xs hover:border-info/50 active:cursor-grabbing",
-                contact.stale && "border-l-[3px] border-l-warning",
-                dragging && "opacity-40",
-            )}
+            className={cn("cursor-grab active:cursor-grabbing", dragging && "opacity-40")}
         >
-            <div className="flex items-start gap-1">
-                <Link
-                    href={`/contacts/${contact.id}`}
-                    className="min-w-0 flex-1 truncate text-sm font-medium hover:underline"
-                    draggable={false}
-                >
-                    {name}
-                </Link>
-                <DropdownMenu>
-                    <DropdownMenuTrigger
-                        render={
-                            <Button
-                                variant="ghost"
-                                size="icon-xs"
-                                className="-mt-0.5 -mr-1 shrink-0"
-                                aria-label={`Actions for ${name}`}
-                            />
-                        }
-                    >
-                        <EllipsisVertical aria-hidden />
-                    </DropdownMenuTrigger>
-                    <DropdownMenuContent align="end" className="min-w-44">
-                        <DropdownMenuItem
-                            disabled={contact.status !== "active"}
-                            onClick={() => compose.open({ to: [contact.email] })}
-                        >
-                            <PenSquare aria-hidden />
-                            Write an email
-                        </DropdownMenuItem>
-                        <DropdownMenuSeparator />
-                        <DropdownMenuGroup>
-                            <DropdownMenuLabel>Move to</DropdownMenuLabel>
-                            <DropdownMenuRadioGroup
-                                value={contact.stage}
-                                onValueChange={(v) => onMove(v as ContactStage)}
-                            >
-                                {STAGES.map((stage) => (
-                                    <DropdownMenuRadioItem key={stage} value={stage}>
-                                        {STAGE_LABELS[stage]}
-                                    </DropdownMenuRadioItem>
-                                ))}
-                            </DropdownMenuRadioGroup>
-                        </DropdownMenuGroup>
-                    </DropdownMenuContent>
-                </DropdownMenu>
-            </div>
-            {contact.organization && (
-                <div className="flex items-center gap-1 text-xs text-muted-foreground">
-                    <Building2 className="size-3 shrink-0" aria-hidden />
-                    <span className="truncate">{contact.organization.name}</span>
-                </div>
-            )}
-            <div className="mt-1.5 flex items-center justify-between gap-2 text-xs text-muted-foreground">
-                <span className={cn("truncate", contact.stale && "font-medium text-warning")}>
-                    {contact.stale ? `Quiet. ${lastTouch(contact)}` : lastTouch(contact)}
-                </span>
-                {owner && (
-                    <span title={`Owner: ${owner}`}>
-                        <UserAvatar name={owner} className="size-5 text-[0.6rem]" />
-                        <span className="sr-only">Owner: {owner}</span>
-                    </span>
+            <FlatCard
+                className={cn(
+                    "rounded-md p-2.5 shadow-xs hover:border-info/50",
+                    contact.stale && "border-l-[3px] border-l-warning",
                 )}
-            </div>
-            {contact.stage === "lost" && contact.lostReason && (
-                <p className="mt-1 line-clamp-2 text-xs text-muted-foreground">{contact.lostReason}</p>
-            )}
+            >
+                <div className="flex items-start gap-1">
+                    <Link
+                        href={`/contacts/${contact.id}`}
+                        className="min-w-0 flex-1 truncate text-sm font-medium hover:underline"
+                        draggable={false}
+                    >
+                        {name}
+                    </Link>
+                    <DropdownMenu>
+                        <DropdownMenuTrigger
+                            render={
+                                <Button
+                                    variant="ghost"
+                                    size="icon-xs"
+                                    className="-mt-0.5 -mr-1 shrink-0"
+                                    aria-label={`Actions for ${name}`}
+                                />
+                            }
+                        >
+                            <EllipsisVertical aria-hidden />
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="end" className="min-w-44">
+                            <DropdownMenuItem
+                                disabled={contact.status !== "active"}
+                                onClick={() => compose.open({ to: [contact.email] })}
+                            >
+                                <PenSquare aria-hidden />
+                                Write an email
+                            </DropdownMenuItem>
+                            <DropdownMenuSeparator />
+                            <DropdownMenuGroup>
+                                <DropdownMenuLabel>Move to</DropdownMenuLabel>
+                                <DropdownMenuRadioGroup
+                                    value={contact.stage}
+                                    onValueChange={(v) => onMove(v as ContactStage)}
+                                >
+                                    {STAGES.map((stage) => (
+                                        <DropdownMenuRadioItem key={stage} value={stage}>
+                                            {STAGE_LABELS[stage]}
+                                        </DropdownMenuRadioItem>
+                                    ))}
+                                </DropdownMenuRadioGroup>
+                            </DropdownMenuGroup>
+                        </DropdownMenuContent>
+                    </DropdownMenu>
+                </div>
+                {contact.organization && (
+                    <div className="flex items-center gap-1 text-xs text-muted-foreground">
+                        <Building2 className="size-3 shrink-0" aria-hidden />
+                        <span className="truncate">{contact.organization.name}</span>
+                    </div>
+                )}
+                <div className="mt-1.5 flex items-center justify-between gap-2 text-xs text-muted-foreground">
+                    <span className={cn("truncate", contact.stale && "font-medium text-warning")}>
+                        {contact.stale ? `Quiet. ${lastTouch(contact)}` : lastTouch(contact)}
+                    </span>
+                    {owner && (
+                        <Tip label={`Owner: ${owner}`}>
+                            <span>
+                                <UserAvatar name={owner} className="size-5 text-[0.6rem]" />
+                                <span className="sr-only">Owner: {owner}</span>
+                            </span>
+                        </Tip>
+                    )}
+                </div>
+                {contact.stage === "lost" && contact.lostReason && (
+                    <p className="mt-1 line-clamp-2 text-xs text-muted-foreground">{contact.lostReason}</p>
+                )}
+            </FlatCard>
         </li>
     );
 }
@@ -226,7 +234,8 @@ export function PipelinePage() {
                                 <Skeleton key={i} className="h-full w-60 shrink-0 rounded-lg" />
                             ))}
                         {(pipeline.data?.stages ?? []).map(({ stage, total, contacts }) => (
-                            <section
+                            <FlatCard
+                                role="region"
                                 key={stage}
                                 aria-label={STAGE_LABELS[stage]}
                                 onDragOver={(e) => {
@@ -240,15 +249,15 @@ export function PipelinePage() {
                                     setDragging(null);
                                 }}
                                 className={cn(
-                                    "flex h-full w-60 shrink-0 flex-col rounded-lg border bg-muted/50",
+                                    "h-full w-60 shrink-0 bg-muted/50",
                                     dragging && over === stage && dragging.stage !== stage && "border-info bg-selected",
                                 )}
                             >
-                                <header className="flex items-center gap-2 px-3 py-2">
+                                <CardHeader className="flex items-center gap-2 px-3 py-2">
                                     <StageDot stage={stage} />
                                     <h2 className="text-sm font-medium">{STAGE_LABELS[stage]}</h2>
                                     <span className="ml-auto text-xs text-muted-foreground tabular-nums">{total}</span>
-                                </header>
+                                </CardHeader>
                                 <ul className="flex min-h-0 flex-1 flex-col gap-1.5 overflow-y-auto px-2 pb-2">
                                     {contacts.map((c) => (
                                         <ContactCard
@@ -275,7 +284,7 @@ export function PipelinePage() {
                                         </li>
                                     )}
                                 </ul>
-                            </section>
+                            </FlatCard>
                         ))}
                     </div>
                 </div>

@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { toast } from "sonner";
 import { IconButton } from "@/components/common/icon-button";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { useToday } from "@/hooks/use-analytics";
@@ -62,9 +63,9 @@ export function AttentionMenu() {
             >
                 <Bell aria-hidden />
                 {urgent > 0 && (
-                    <span className="absolute -top-0.5 -right-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-destructive px-1 text-[10px] font-semibold text-destructive-foreground">
+                    <Badge className="absolute -top-0.5 -right-0.5 h-4 min-w-4 bg-destructive px-1 text-[10px] font-semibold text-destructive-foreground">
                         {urgent > 99 ? "99+" : urgent}
-                    </span>
+                    </Badge>
                 )}
             </PopoverTrigger>
             <PopoverContent align="end" className="w-80 gap-0 p-2">

@@ -4,6 +4,7 @@ import { Maximize2, Minimize2, Minus, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
+import { Tip } from "@/components/common/tip";
 import { Button } from "@/components/ui/button";
 import { useMe } from "@/hooks/use-auth";
 import { useRefreshMail } from "@/hooks/use-mail";
@@ -267,12 +268,13 @@ export function ComposeProvider({ children }: { children: React.ReactNode }) {
                         )}
                     >
                         {!w.minimized && !w.maximized && (
-                            <div
-                                className="absolute top-0 left-0 z-10 size-3.5 cursor-nwse-resize max-sm:hidden"
-                                onPointerDown={startResize}
-                                title="Drag to resize"
-                                aria-hidden
-                            />
+                            <Tip label="Drag to resize">
+                                <div
+                                    className="absolute top-0 left-0 z-10 size-3.5 cursor-nwse-resize max-sm:hidden"
+                                    onPointerDown={startResize}
+                                    aria-hidden
+                                />
+                            </Tip>
                         )}
                         <header
                             className="flex h-9 shrink-0 cursor-pointer items-center gap-0.5 bg-primary pr-1.5 pl-3 text-primary-foreground dark:bg-secondary dark:text-secondary-foreground"
@@ -299,23 +301,23 @@ export function ComposeProvider({ children }: { children: React.ReactNode }) {
                                     className: "",
                                 },
                             ].map(({ label, icon: Icon, run, className }) => (
-                                <Button
-                                    key={label}
-                                    variant="ghost"
-                                    size="icon-xs"
-                                    className={cn(
-                                        "hover:bg-current/15 hover:text-current dark:hover:bg-current/15",
-                                        className,
-                                    )}
-                                    aria-label={label}
-                                    title={label}
-                                    onClick={(e) => {
-                                        e.stopPropagation();
-                                        run();
-                                    }}
-                                >
-                                    <Icon aria-hidden />
-                                </Button>
+                                <Tip key={label} label={label}>
+                                    <Button
+                                        variant="ghost"
+                                        size="icon-xs"
+                                        className={cn(
+                                            "hover:bg-current/15 hover:text-current dark:hover:bg-current/15",
+                                            className,
+                                        )}
+                                        aria-label={label}
+                                        onClick={(e) => {
+                                            e.stopPropagation();
+                                            run();
+                                        }}
+                                    >
+                                        <Icon aria-hidden />
+                                    </Button>
+                                </Tip>
                             ))}
                         </header>
                         <div className={cn("flex min-h-0 flex-1 flex-col", w.minimized && "hidden")}>

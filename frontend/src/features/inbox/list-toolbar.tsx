@@ -17,8 +17,10 @@ import {
 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
+import { DatePicker } from "@/components/common/date-picker";
 import { IconButton } from "@/components/common/icon-button";
 import { OptionSelect } from "@/components/common/option-select";
+import { Tip } from "@/components/common/tip";
 import { useSyncAction } from "@/components/layout/mailbox-status";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -31,6 +33,7 @@ import {
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from "@/components/ui/input-group";
+import { Label } from "@/components/ui/label";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { useBulkThreads, useMailbox, useThreadCounts } from "@/hooks/use-mail";
 import { errorMessage, type Intent, type TeamMember, type Thread, type ThreadPatch } from "@/lib/api";
@@ -263,19 +266,20 @@ function FilterPopover({
                 setOpen(next);
             }}
         >
-            <PopoverTrigger
-                render={
-                    <Button
-                        variant="outline"
-                        size="icon"
-                        aria-label="Filters"
-                        title="Filters"
-                        className={cn("relative", active && "border-info text-info")}
-                    />
-                }
-            >
-                <ListFilter aria-hidden />
-            </PopoverTrigger>
+            <Tip label="Filters">
+                <PopoverTrigger
+                    render={
+                        <Button
+                            variant="outline"
+                            size="icon"
+                            aria-label="Filters"
+                            className={cn("relative", active && "border-info text-info")}
+                        />
+                    }
+                >
+                    <ListFilter aria-hidden />
+                </PopoverTrigger>
+            </Tip>
             <PopoverContent align="end" className="w-80">
                 <form
                     className="space-y-3"
@@ -296,22 +300,24 @@ function FilterPopover({
                     <div className="grid grid-cols-2 gap-2">
                         <Field className="gap-1.5">
                             <FieldLabel htmlFor="f-after">After</FieldLabel>
-                            <Input
+                            <DatePicker
                                 id="f-after"
-                                type="date"
+                                label="After"
+                                clearable
                                 max={form.until || undefined}
                                 value={form.after}
-                                onChange={(e) => set("after", e.target.value)}
+                                onChange={(v) => set("after", v)}
                             />
                         </Field>
                         <Field className="gap-1.5">
                             <FieldLabel htmlFor="f-until">Before</FieldLabel>
-                            <Input
+                            <DatePicker
                                 id="f-until"
-                                type="date"
+                                label="Before"
+                                clearable
                                 min={form.after || undefined}
                                 value={form.until}
-                                onChange={(e) => set("until", e.target.value)}
+                                onChange={(v) => set("until", v)}
                             />
                         </Field>
                     </div>
@@ -339,17 +345,17 @@ function FilterPopover({
                         />
                     </Field>
                     <div className="flex gap-4 text-sm">
-                        <label className="flex items-center gap-2">
+                        <Label className="font-normal">
                             <Checkbox
                                 checked={form.attachments}
                                 onCheckedChange={(v) => set("attachments", Boolean(v))}
                             />
                             Has attachments
-                        </label>
-                        <label className="flex items-center gap-2">
+                        </Label>
+                        <Label className="font-normal">
                             <Checkbox checked={form.unread} onCheckedChange={(v) => set("unread", Boolean(v))} />
                             Unread only
-                        </label>
+                        </Label>
                     </div>
                     <div className="flex justify-end gap-2">
                         <Button
@@ -449,15 +455,7 @@ function BulkBar({
             </IconButton>
             <SnoozeMenu
                 onPick={(snoozedUntil) => run({ snoozedUntil }, "snoozed", { snoozedUntil: null })}
-                trigger={
-                    <Button
-                        variant="ghost"
-                        size="icon-sm"
-                        aria-label="Snooze"
-                        title="Snooze"
-                        disabled={bulk.isPending}
-                    />
-                }
+                trigger={<Button variant="ghost" size="icon-sm" aria-label="Snooze" disabled={bulk.isPending} />}
             >
                 <Clock3 aria-hidden />
             </SnoozeMenu>

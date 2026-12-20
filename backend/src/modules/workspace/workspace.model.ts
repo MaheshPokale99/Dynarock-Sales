@@ -16,6 +16,7 @@ export interface WorkspaceDoc {
     limits: { userDailySends: number | null; mailboxDailySends: number | null; aiDailyCalls: number | null };
     ai: { instructions: string; suggestReplies: boolean; defaultTone: string };
     sales: { staleDays: number };
+    contentVersion: string;
     updatedBy: Types.ObjectId | null;
     updatedAt: Date;
 }
@@ -61,6 +62,7 @@ export const workspaceSchema = new Schema<WorkspaceDoc>(
             default: () => ({}),
         },
         sales: { type: sub({ staleDays: Number }), default: () => ({}) },
+        contentVersion: { type: String, default: "" },
         updatedBy: { type: Schema.Types.ObjectId, default: null },
     },
     { timestamps: { createdAt: false, updatedAt: true }, versionKey: false },

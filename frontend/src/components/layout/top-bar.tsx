@@ -3,6 +3,7 @@
 import { Keyboard, Search, WifiOff } from "lucide-react";
 import { useSyncExternalStore } from "react";
 import { IconButton } from "@/components/common/icon-button";
+import { Tip } from "@/components/common/tip";
 import { AttentionMenu } from "@/components/layout/attention-menu";
 import { MailboxStatusMenu } from "@/components/layout/mailbox-status";
 import { Button } from "@/components/ui/button";
@@ -37,7 +38,16 @@ export function TopBar({
     return (
         <header className="sticky top-0 z-20 shrink-0 border-b bg-background/95 backdrop-blur md:rounded-t-xl">
             <div className="flex h-12 items-center gap-2 px-3">
-                <SidebarTrigger aria-label="Toggle sidebar" title="Toggle sidebar (Ctrl B)" />
+                <Tip
+                    label={
+                        <>
+                            Toggle sidebar <Kbd>Ctrl B</Kbd>
+                        </>
+                    }
+                    side="bottom"
+                >
+                    <SidebarTrigger aria-label="Toggle sidebar" />
+                </Tip>
                 <span className="truncate text-sm font-semibold max-sm:hidden">{title}</span>
                 <div className="flex flex-1 justify-center">
                     <Button

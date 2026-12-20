@@ -3,6 +3,8 @@
 import { CalendarClock, ChevronDown, LayoutTemplate, PenLine, Repeat2 } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
+import { DateTimePicker } from "@/components/common/date-picker";
+import { Tip } from "@/components/common/tip";
 import { Button } from "@/components/ui/button";
 import {
     Dialog,
@@ -25,7 +27,6 @@ import {
     DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/ui/field";
-import { Input } from "@/components/ui/input";
 import { usePreferences } from "@/hooks/use-preferences";
 import type { EmailFormat, Sequence, Signature } from "@/lib/api";
 import { fromLocalInput, nextWorkingSlot, toLocalInput, whenLabel } from "@/lib/datetime";
@@ -196,20 +197,21 @@ export function ScheduleMenu({ onPick, disabled }: { onPick: (sendAt: string) =>
     return (
         <>
             <DropdownMenu onOpenChange={(open) => open && prepare()}>
-                <DropdownMenuTrigger
-                    render={
-                        <Button
-                            type="button"
-                            size="icon"
-                            className="w-6 rounded-l-none border-l border-l-primary-foreground/25"
-                            disabled={disabled}
-                            aria-label="Send later"
-                            title="Send later"
-                        />
-                    }
-                >
-                    <ChevronDown aria-hidden />
-                </DropdownMenuTrigger>
+                <Tip label="Send later">
+                    <DropdownMenuTrigger
+                        render={
+                            <Button
+                                type="button"
+                                size="icon"
+                                className="w-6 rounded-l-none border-l border-l-primary-foreground/25"
+                                disabled={disabled}
+                                aria-label="Send later"
+                            />
+                        }
+                    >
+                        <ChevronDown aria-hidden />
+                    </DropdownMenuTrigger>
+                </Tip>
                 <DropdownMenuContent side="top" align="start" className="min-w-56">
                     <DropdownMenuGroup>
                         <DropdownMenuLabel>Send later</DropdownMenuLabel>
@@ -237,15 +239,15 @@ export function ScheduleMenu({ onPick, disabled }: { onPick: (sendAt: string) =>
                     </DialogHeader>
                     <Field>
                         <FieldLabel htmlFor="schedule-at">Date and time</FieldLabel>
-                        <Input
+                        <DateTimePicker
                             id="schedule-at"
-                            type="datetime-local"
+                            label="Date and time"
                             value={value}
-                            onChange={(e) => {
-                                setValue(e.target.value);
+                            onChange={(next) => {
+                                setValue(next);
                                 setError("");
                             }}
-                            aria-invalid={Boolean(error)}
+                            invalid={Boolean(error)}
                         />
                         <FieldDescription>
                             In this computer’s time zone ({Intl.DateTimeFormat().resolvedOptions().timeZone}).

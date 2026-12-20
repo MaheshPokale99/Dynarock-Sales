@@ -17,12 +17,14 @@ import { useParams, useRouter } from "next/navigation";
 import { useMemo } from "react";
 import { toast } from "sonner";
 import { ConfirmDelete } from "@/components/common/confirm-delete";
+import { FlatCard, FlatCardHeader } from "@/components/common/flat-card";
 import { IconButton } from "@/components/common/icon-button";
 import { ErrorState, PageSkeleton } from "@/components/common/page-header";
 import { UserAvatar } from "@/components/common/user-avatar";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { CardContent } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useMe } from "@/hooks/use-auth";
 import { useContact, useDeleteContact, useUpdateContact } from "@/hooks/use-contacts";
@@ -133,34 +135,37 @@ export function ContactDetailPage() {
                 </Tabs>
 
                 <aside className="space-y-4" aria-label="Contact details">
-                    <section className="rounded-lg border bg-card">
-                        <header className="flex items-center justify-between border-b py-1.5 pr-2 pl-4">
-                            <h2 className="text-sm font-semibold">Details</h2>
-                            <div className="flex items-center">
-                                <ContactDialog
-                                    contact={contact}
-                                    trigger={<Button variant="ghost" size="icon-sm" aria-label="Edit contact" />}
-                                >
-                                    <Pencil aria-hidden />
-                                </ContactDialog>
-                                {me?.role === "admin" && threads.length === 0 && (
-                                    <ConfirmDelete
-                                        name={name}
-                                        what="contact"
-                                        onConfirm={() =>
-                                            remove.mutate(contact.id, {
-                                                onSuccess: () => {
-                                                    toast.success(`${name} deleted`);
-                                                    router.replace("/contacts");
-                                                },
-                                                onError: (e) => toast.error(errorMessage(e)),
-                                            })
-                                        }
-                                    />
-                                )}
-                            </div>
-                        </header>
-                        <div className="space-y-3 p-4">
+                    <FlatCard>
+                        <FlatCardHeader
+                            title="Details"
+                            className="py-1.5 pr-2 [.border-b]:pb-1.5"
+                            action={
+                                <div className="flex items-center">
+                                    <ContactDialog
+                                        contact={contact}
+                                        trigger={<Button variant="ghost" size="icon-sm" aria-label="Edit contact" />}
+                                    >
+                                        <Pencil aria-hidden />
+                                    </ContactDialog>
+                                    {me?.role === "admin" && threads.length === 0 && (
+                                        <ConfirmDelete
+                                            name={name}
+                                            what="contact"
+                                            onConfirm={() =>
+                                                remove.mutate(contact.id, {
+                                                    onSuccess: () => {
+                                                        toast.success(`${name} deleted`);
+                                                        router.replace("/contacts");
+                                                    },
+                                                    onError: (e) => toast.error(errorMessage(e)),
+                                                })
+                                            }
+                                        />
+                                    )}
+                                </div>
+                            }
+                        />
+                        <CardContent className="space-y-3 py-4">
                             <div className="grid grid-cols-2 gap-2">
                                 <StageSelect
                                     className="w-full min-w-0"
@@ -178,8 +183,8 @@ export function ContactDetailPage() {
                                 <p className="text-xs text-muted-foreground">Lost: {contact.lostReason}</p>
                             )}
                             <Facts contact={contact} />
-                        </div>
-                    </section>
+                        </CardContent>
+                    </FlatCard>
                     <ContactReminders contactId={contact.id} />
                 </aside>
             </div>
@@ -242,8 +247,8 @@ function ContactReminders({ contactId }: { contactId: string }) {
     const update = useUpdateReminder();
     if (!data?.length) return null;
     return (
-        <section className="rounded-lg border bg-card">
-            <h2 className="border-b px-4 py-2 text-sm font-semibold">Reminders</h2>
+        <FlatCard>
+            <FlatCardHeader title="Reminders" />
             <ul className="divide-y">
                 {data.map((r) => (
                     <li key={r.id} className="flex items-center gap-2 py-2 pr-2 pl-4">
@@ -271,6 +276,6 @@ function ContactReminders({ contactId }: { contactId: string }) {
                     </li>
                 ))}
             </ul>
-        </section>
+        </FlatCard>
     );
 }

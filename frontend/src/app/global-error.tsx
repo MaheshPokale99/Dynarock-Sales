@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
+import { Button } from "@/components/ui/button";
 import "./globals.css";
 
 export default function GlobalError({ error, retry }: { error: Error & { digest?: string }; retry: () => void }) {
@@ -16,13 +17,9 @@ export default function GlobalError({ error, retry }: { error: Error & { digest?
                     <p className="text-sm text-muted-foreground">
                         The application failed to load. {error.digest ? `Reference: ${error.digest}.` : ""}
                     </p>
-                    <button
-                        type="button"
-                        onClick={() => retry()}
-                        className="inline-flex h-9 items-center rounded-lg bg-primary px-4 text-sm font-medium text-primary-foreground outline-none hover:bg-primary/80 focus-visible:ring-3 focus-visible:ring-ring/50"
-                    >
+                    <Button size="lg" onClick={() => retry()}>
                         Try again
-                    </button>
+                    </Button>
                 </main>
             </body>
         </html>

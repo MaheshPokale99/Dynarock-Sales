@@ -3,7 +3,9 @@
 import { Sparkles, TriangleAlert } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
+import { FlatCard, FlatCardHeader } from "@/components/common/flat-card";
 import { OptionSelect } from "@/components/common/option-select";
+import { Tip } from "@/components/common/tip";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import {
@@ -37,7 +39,7 @@ const REWRITES: { action: RewriteAction; label: string }[] = [
 ];
 
 const EXAMPLES = [
-    "Introduce our fees and attendance modules to the principal",
+    "Introduce attendance, exams and fees to the principal",
     "Follow up on last week’s demo and ask for a decision",
     "Thank them and suggest a 20-minute demo next week",
 ];
@@ -73,16 +75,14 @@ export function AiAssist({
 
     if (status && !status.enabled) {
         return (
-            <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                disabled
-                title="AI writing is off. An admin can turn it on by adding a Gemini key to the server."
-            >
-                <Sparkles data-icon="inline-start" />
-                AI
-            </Button>
+            <Tip label="AI writing is off. An admin can turn it on by adding a Gemini key to the server.">
+                <span tabIndex={0} className="rounded-lg outline-none focus-visible:ring-3 focus-visible:ring-ring/50">
+                    <Button type="button" variant="ghost" size="sm" disabled>
+                        <Sparkles data-icon="inline-start" />
+                        AI
+                    </Button>
+                </span>
+            </Tip>
         );
     }
 
@@ -275,10 +275,14 @@ export function AiAssist({
 
 function Version({ title, html, muted }: { title: string; html: string; muted?: boolean }) {
     return (
-        <section className="flex min-h-0 flex-col rounded-lg border">
-            <h3 className="border-b px-3 py-1.5 text-xs font-semibold text-muted-foreground">{title}</h3>
+        <FlatCard className="min-h-0 bg-transparent">
+            <FlatCardHeader
+                level="h3"
+                title={<span className="text-xs text-muted-foreground">{title}</span>}
+                className="px-3 py-1 [.border-b]:pb-1"
+            />
             <SafeHtml html={html} className={muted ? "opacity-75" : undefined} />
-        </section>
+        </FlatCard>
     );
 }
 

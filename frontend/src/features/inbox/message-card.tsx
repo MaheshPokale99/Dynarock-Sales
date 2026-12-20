@@ -1,6 +1,7 @@
 "use client";
 
 import { ChevronDown, EllipsisVertical, Forward, Paperclip, Reply, ReplyAll, Sparkles } from "lucide-react";
+import { FlatCard, RowButton } from "@/components/common/flat-card";
 import { IntentBadge } from "@/components/common/intent-badge";
 import { UserAvatar } from "@/components/common/user-avatar";
 import { Badge } from "@/components/ui/badge";
@@ -95,18 +96,14 @@ export function MessageCard({
             : displayName(message.from);
 
     return (
-        <article
-            className={cn(
-                "overflow-hidden rounded-lg border bg-card",
-                outbound && "border-l-[3px] border-l-brand",
-                !expanded && "hover:bg-muted/50",
-            )}
+        <FlatCard
+            role="article"
+            className={cn(outbound && "border-l-[3px] border-l-brand", !expanded && "hover:bg-muted/50")}
         >
             <div className="relative flex items-start gap-2.5 px-3 py-2">
-                <button
-                    type="button"
+                <RowButton
                     onClick={onToggle}
-                    className="absolute inset-0 outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+                    className="absolute inset-0 border-0 p-0 hover:bg-transparent dark:hover:bg-transparent"
                     aria-expanded={expanded}
                     aria-label={`${expanded ? "Collapse" : "Expand"} message from ${fromName}`}
                 />
@@ -181,6 +178,6 @@ export function MessageCard({
                     <MessageAttachments message={message} />
                 </div>
             )}
-        </article>
+        </FlatCard>
     );
 }

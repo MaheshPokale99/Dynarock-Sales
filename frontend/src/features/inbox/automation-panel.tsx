@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import { OptionSelect } from "@/components/common/option-select";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Item } from "@/components/ui/item";
 import { Spinner } from "@/components/ui/spinner";
 import {
     useAutomationSettings,
@@ -45,7 +46,7 @@ function StartFollowUps({ threadId }: { threadId: string }) {
     if (!planId) return null;
 
     return (
-        <div className="flex flex-wrap items-center gap-2 rounded-lg border border-dashed px-3 py-2 text-sm">
+        <Item variant="outline" className="gap-2 border-dashed py-2">
             <Repeat2 className="size-4 text-muted-foreground" aria-hidden />
             <span className="text-muted-foreground">Follow up if they don’t reply</span>
             <div className="ml-auto flex items-center gap-1.5">
@@ -73,7 +74,7 @@ function StartFollowUps({ threadId }: { threadId: string }) {
                     Start
                 </Button>
             </div>
-        </div>
+        </Item>
     );
 }
 
@@ -96,7 +97,7 @@ export function AutomationPanel({ threadId, canStart }: { threadId: string; canS
     return (
         <section aria-label="Follow-ups" className="space-y-2">
             {running && (
-                <div className="flex flex-wrap items-center gap-2.5 rounded-lg border bg-card px-3 py-1.5 text-sm">
+                <Item variant="outline" className="bg-card py-1.5">
                     <Repeat2 className="size-4 text-info" aria-hidden />
                     <span className="font-medium">{enrollment.sequence?.name ?? "Follow-ups"}</span>
                     <StepDots
@@ -140,7 +141,7 @@ export function AutomationPanel({ threadId, canStart }: { threadId: string; canS
                             Stop
                         </Button>
                     </div>
-                </div>
+                </Item>
             )}
             {scheduled.map((s) => (
                 <ScheduledItem key={s.id} item={s} showThread={false} />

@@ -12,6 +12,7 @@ import { AnalyticsService } from "./modules/analytics/analytics.service.js";
 import { AutomationController } from "./modules/automation/automation.http.js";
 import { AutomationService } from "./modules/automation/automation.service.js";
 import { AiService } from "./modules/ai/ai.service.js";
+import { ContentController, ContentService } from "./modules/content/content.js";
 import { KnowledgeController, KnowledgeService } from "./modules/knowledge/knowledge.js";
 import { ActivitiesRepository } from "./modules/activities/activities.repository.js";
 import { AuthController } from "./modules/auth/auth.controller.js";
@@ -133,6 +134,7 @@ export function createContainer(config: AppConfig, logger: Logger, overrides: Co
     sync.addInboundHook((threadId, messageId) => automation.onInbound(threadId, messageId));
     sync.addBounceHook((threadId, emails) => automation.onBounce(threadId, emails));
     sync.addInboundHook((threadId, messageId) => ai.enqueueInbound(threadId, messageId));
+    const content = new ContentService({ ...repositories, models, knowledge, templates, automation });
     const system = new SystemService(database, config);
 
     const cookie = { secure: config.auth.cookieSecure };
@@ -156,6 +158,7 @@ export function createContainer(config: AppConfig, logger: Logger, overrides: Co
             automation,
             templates,
             workspace,
+            content,
         },
         cookie,
         controllers: {
@@ -172,6 +175,7 @@ export function createContainer(config: AppConfig, logger: Logger, overrides: Co
             automation: new AutomationController(automation),
             templates: new TemplatesController(templates),
             workspace: new WorkspaceController(workspace),
+            content: new ContentController(content),
             reminders: new RemindersController(new RemindersService(models, repositories.activities, now)),
             search: new SearchController(new SearchService(models, (emails) => contacts.namesByEmail(emails))),
             activities: new ActivitiesController(repositories.activities),

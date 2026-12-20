@@ -3,6 +3,7 @@
 import { FileSpreadsheet, Upload } from "lucide-react";
 import { useRef, useState } from "react";
 import { toast } from "sonner";
+import { FlatCard } from "@/components/common/flat-card";
 import { OptionSelect } from "@/components/common/option-select";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -16,7 +17,11 @@ import {
     DialogHeader,
     DialogTitle,
 } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Item } from "@/components/ui/item";
+import { Label } from "@/components/ui/label";
 import { Progress } from "@/components/ui/progress";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { useImportContacts } from "@/hooks/use-contacts";
 import { errorMessage, type ContactRole, type ImportResult, type ImportRow } from "@/lib/api";
 import { parseCsv } from "@/lib/csv";
@@ -165,10 +170,10 @@ function ImportSteps({ onClose }: { onClose: () => void }) {
                         ["Already there", result.skipped],
                         ["Colleges added", result.collegesCreated],
                     ].map(([label, value]) => (
-                        <div key={label} className="rounded-lg border px-3 py-2">
+                        <Item key={label} variant="outline" className="flex-col items-start gap-0 px-3 py-2">
                             <dt className="text-xs text-muted-foreground">{label}</dt>
                             <dd className="text-xl font-semibold tabular-nums">{value}</dd>
-                        </div>
+                        </Item>
                     ))}
                 </dl>
                 {result.errors.length > 0 && (
@@ -194,7 +199,7 @@ function ImportSteps({ onClose }: { onClose: () => void }) {
                         : "Export your sheet as CSV. The first row should hold the column names."}
                 </DialogDescription>
             </DialogHeader>
-            <input
+            <Input
                 ref={picker}
                 type="file"
                 accept=".csv,text/csv,text/plain"
@@ -206,8 +211,9 @@ function ImportSteps({ onClose }: { onClose: () => void }) {
                 }}
             />
             {!file ? (
-                <button
+                <Button
                     type="button"
+                    variant="outline"
                     onClick={() => picker.current?.click()}
                     onDragOver={(e) => {
                         e.preventDefault();
@@ -220,14 +226,14 @@ function ImportSteps({ onClose }: { onClose: () => void }) {
                         void read(e.dataTransfer.files[0]);
                     }}
                     className={cn(
-                        "flex flex-col items-center gap-2 rounded-lg border-2 border-dashed px-6 py-12 text-sm outline-none hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring",
+                        "h-auto flex-col gap-2 border-2 border-dashed px-6 py-12 font-normal whitespace-normal",
                         over && "border-info bg-selected",
                     )}
                 >
                     <Upload className="size-6 text-muted-foreground" aria-hidden />
                     <span className="font-medium">Choose a CSV file or drop it here</span>
                     <span className="text-muted-foreground">Only the email column is required</span>
-                </button>
+                </Button>
             ) : (
                 <>
                     <div className="flex items-center gap-2 text-sm">
@@ -243,23 +249,25 @@ function ImportSteps({ onClose }: { onClose: () => void }) {
                             Change file
                         </Button>
                     </div>
-                    <div className="max-h-72 overflow-auto rounded-lg border">
-                        <table className="w-full text-sm">
-                            <thead className="sticky top-0 bg-muted text-left text-xs">
-                                <tr>
-                                    <th className="px-3 py-2 font-medium">Column in your file</th>
-                                    <th className="px-3 py-2 font-medium">Example</th>
-                                    <th className="px-3 py-2 font-medium">Goes to</th>
-                                </tr>
-                            </thead>
-                            <tbody className="divide-y">
+                    <FlatCard className="shrink-0 bg-transparent **:data-[slot=table-container]:max-h-72">
+                        <Table>
+                            <TableHeader className="sticky top-0 z-10 bg-muted text-xs">
+                                <TableRow>
+                                    <TableHead className="h-8 px-3">Column in your file</TableHead>
+                                    <TableHead className="h-8 px-3">Example</TableHead>
+                                    <TableHead className="h-8 px-3">Goes to</TableHead>
+                                </TableRow>
+                            </TableHeader>
+                            <TableBody>
                                 {file.headers.map((h, i) => (
-                                    <tr key={i}>
-                                        <td className="max-w-40 truncate px-3 py-1.5">{h || `Column ${i + 1}`}</td>
-                                        <td className="max-w-52 truncate px-3 py-1.5 text-muted-foreground">
+                                    <TableRow key={i}>
+                                        <TableCell className="max-w-40 truncate px-3 py-1.5">
+                                            {h || `Column ${i + 1}`}
+                                        </TableCell>
+                                        <TableCell className="max-w-52 truncate px-3 py-1.5 text-muted-foreground">
                                             {file.rows.find((r) => r[i])?.[i]}
-                                        </td>
-                                        <td className="px-3 py-1.5">
+                                        </TableCell>
+                                        <TableCell className="px-3 py-1.5">
                                             <OptionSelect
                                                 label={`Field for ${h}`}
                                                 size="sm"
@@ -277,21 +285,21 @@ function ImportSteps({ onClose }: { onClose: () => void }) {
                                                     ...FIELDS.map((f) => ({ value: f.key, label: f.label })),
                                                 ]}
                                             />
-                                        </td>
-                                    </tr>
+                                        </TableCell>
+                                    </TableRow>
                                 ))}
-                            </tbody>
-                        </table>
-                    </div>
+                            </TableBody>
+                        </Table>
+                    </FlatCard>
                     <div className="space-y-2 text-sm">
-                        <label className="flex items-center gap-2">
+                        <Label className="font-normal">
                             <Checkbox checked={createColleges} onCheckedChange={(v) => setCreateColleges(Boolean(v))} />
                             Add colleges that aren’t in the list yet
-                        </label>
-                        <label className="flex items-center gap-2">
+                        </Label>
+                        <Label className="font-normal">
                             <Checkbox checked={updateExisting} onCheckedChange={(v) => setUpdateExisting(Boolean(v))} />
                             Fill in details for contacts that already exist
-                        </label>
+                        </Label>
                     </div>
                     <p className="text-sm text-muted-foreground" aria-live="polite">
                         {mapping.includes("email")

@@ -33,6 +33,9 @@ What the December 2026 audit found, what was done about it and what is still ope
 | No import, export, bulk changes, notes, tags, reminders or duplicate merging | Added; export, merge and delete are admin only | Done |
 | No search across the app | Ctrl+K searches mail, people, colleges and templates | Done |
 | Dashboard showed results but not what to do next | A "today" section comes first | Done |
+| The AI, templates and follow-up plan still promised a free plan and features no longer on dynarock.in | Rewritten from the website: 31 facts, 18 templates, stricter AI rules, and drafts that mention a free plan or discount are held for a check | Done |
+| New facts and templates only reached an empty database | Admins get a notice on Templates and Knowledge, see what changes, and apply it. Edited items are kept | Done |
+| Changing one field of a fact, template or plan through the API reset the fields left out | Only the fields sent are changed | Done |
 | Dashboard queries got much slower as mail grew | Rewritten to work in the database | Done |
 
 ## Design
@@ -41,6 +44,7 @@ What the December 2026 audit found, what was done about it and what is still ope
 | --- | --- | --- |
 | Colours and spacing varied by page | One set of tokens in `frontend/src/app/globals.css`, matching PrepDynarock: white canvas, near-black buttons, light grey sidebar, blue only as an accent | Done |
 | Laptop screens wasted space and some pages overflowed | Checked from 390 to 1920 pixels wide | Done |
+| Some buttons, lists, date fields and tooltips were hand-made or plain browser controls | All built from shadcn/ui, including the recipient field and date pickers | Done |
 | Settings were a single page, and many options existed only as server variables | A settings centre with personal and workspace sections | Done |
 
 ## Windows app
@@ -64,8 +68,8 @@ What the December 2026 audit found, what was done about it and what is still ope
 | Each open window made 5 to 6 background requests a minute | One small request a minute, none while hidden unless alerts are on; lists reload only when something changed | Done |
 | No backup or recovery steps | In [deployment.md](deployment.md#backup-and-recovery) | Done |
 | A backup actually running, and a practised restore | Set up on the live database | Needs you |
-| The every-minute Gmail check skipped some runs, so mail could take about 2 minutes | Every run checks Gmail. Fixed in the code, live after the next deploy | Done |
-| Google Cloud has no deploy trigger for this repo, so every deploy is started by hand | Run `deploy/gcp/trigger.sh` (see [deploy/gcp](../deploy/gcp/README.md)) | Needs you |
+| The every-minute Gmail check skipped some runs, so mail could take about 2 minutes | Every run checks Gmail | Done |
+| Google Cloud had no deploy trigger for this repo, so every deploy was started by hand | A push to `main` that changes the backend deploys by itself (see [deploy/gcp](../deploy/gcp/README.md)) | Done |
 | Google client secret and database password were shared during setup | Replace both before going live | Needs you |
 
 ## Before calling it live

@@ -4,6 +4,7 @@ import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { ImageUp, Monitor, Moon, Smartphone, Sun, Trash2 } from "lucide-react";
 import { useRef, useState } from "react";
 import { toast } from "sonner";
+import { FlatCard } from "@/components/common/flat-card";
 import { OptionSelect } from "@/components/common/option-select";
 import { ErrorState } from "@/components/common/page-header";
 import { Button } from "@/components/ui/button";
@@ -142,12 +143,12 @@ function BrandingForm({ workspace }: { workspace: Workspace }) {
                     <Field data-invalid={Boolean(errors.color)}>
                         <FieldLabel htmlFor="b-color">Brand colour</FieldLabel>
                         <div className="flex gap-2">
-                            <input
+                            <Input
                                 type="color"
                                 aria-label="Pick the brand colour"
                                 value={isHex(form.color) ? form.color : "#06294f"}
                                 onChange={set("color")}
-                                className="h-8 w-10 shrink-0 cursor-pointer rounded-md border bg-card p-0.5"
+                                className="w-10 shrink-0 cursor-pointer p-0.5"
                             />
                             <Input id="b-color" value={form.color} onChange={set("color")} maxLength={7} />
                         </div>
@@ -221,7 +222,7 @@ function BrandingForm({ workspace }: { workspace: Workspace }) {
                     </Field>
                 </div>
             </SettingsGroup>
-            <div className="sticky bottom-0 z-10 flex items-center justify-end gap-2 rounded-lg border bg-card/95 px-4 py-2.5 backdrop-blur">
+            <FlatCard className="sticky bottom-0 z-10 flex-row items-center justify-end gap-2 bg-card/95 px-4 py-2.5 backdrop-blur">
                 <span className="mr-auto text-sm text-muted-foreground">
                     {dirty ? "You have unsaved changes" : "All changes saved"}
                 </span>
@@ -234,7 +235,7 @@ function BrandingForm({ workspace }: { workspace: Workspace }) {
                     {update.isPending && <Spinner data-icon="inline-start" />}
                     Save branding
                 </Button>
-            </div>
+            </FlatCard>
             <BrandPreview patch={invalid ? null : toPatch(form)} version={workspace.brand.logoUrl ?? ""} />
         </form>
     );
@@ -288,7 +289,7 @@ function LogoRow({ workspace, dirty }: { workspace: Workspace; dirty: boolean })
                 PNG or JPEG on a white or transparent background.
                 {dirty && " Save your other changes before replacing the logo."}
             </div>
-            <input
+            <Input
                 ref={picker}
                 type="file"
                 accept="image/png,image/jpeg,image/webp"

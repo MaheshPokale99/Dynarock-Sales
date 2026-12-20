@@ -37,6 +37,7 @@ export const ACTIVITY_ACTIONS = [
     "followup.paused",
     "followup.resumed",
     "workspace.updated",
+    "content.updated",
     "automation.updated",
     "contact.imported",
     "contact.deleted",

@@ -7,6 +7,7 @@ import { toast } from "sonner";
 import { IconButton } from "@/components/common/icon-button";
 import { IntentBadge } from "@/components/common/intent-badge";
 import { EmptyState, ErrorState } from "@/components/common/page-header";
+import { Tip } from "@/components/common/tip";
 import { UserAvatar } from "@/components/common/user-avatar";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -55,13 +56,12 @@ function ThreadRow({ thread: t, href, active, wide, selected, selecting, teamNam
         <>
             {t.pinned && <Pin className="size-3.5 fill-current text-info" aria-label="Pinned" />}
             {t.snoozedUntil && (
-                <span
-                    className="flex items-center gap-1 text-xs text-warning"
-                    title={`Snoozed until ${whenLabel(t.snoozedUntil)}`}
-                >
-                    <Clock3 className="size-3.5" aria-hidden />
-                    <span className="sr-only">Snoozed until {whenLabel(t.snoozedUntil)}</span>
-                </span>
+                <Tip label={`Snoozed until ${whenLabel(t.snoozedUntil)}`}>
+                    <span className="flex items-center gap-1 text-xs text-warning">
+                        <Clock3 className="size-3.5" aria-hidden />
+                        <span className="sr-only">Snoozed until {whenLabel(t.snoozedUntil)}</span>
+                    </span>
+                </Tip>
             )}
             {t.hasAttachments && <Paperclip className="size-3.5 text-muted-foreground" aria-label="Has attachments" />}
         </>

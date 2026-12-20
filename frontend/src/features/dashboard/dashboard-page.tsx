@@ -1,8 +1,10 @@
 "use client";
 
 import { PenSquare } from "lucide-react";
+import { FlatCard, FlatCardHeader } from "@/components/common/flat-card";
 import { ErrorState, PageHeader } from "@/components/common/page-header";
 import { Button } from "@/components/ui/button";
+import { CardContent } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
@@ -25,7 +27,7 @@ function Tiles({ data }: { data: Dashboard }) {
     const { kpis, range } = data;
     const days = range.days;
     return (
-        <div className="grid grid-cols-2 gap-px overflow-hidden rounded-lg border bg-border md:grid-cols-4">
+        <FlatCard className="grid grid-cols-2 gap-px bg-border md:grid-cols-4">
             <StatTile label="Emails sent" metric={kpis.emailsSent} days={days} hint="Including automatic follow-ups" />
             <StatTile label="Client replies" metric={kpis.replies} days={days} hint="Auto-replies don’t count" />
             <StatTile
@@ -54,7 +56,7 @@ function Tiles({ data }: { data: Dashboard }) {
                 days={days}
                 hint="Average from a client’s email to our answer"
             />
-        </div>
+        </FlatCard>
     );
 }
 
@@ -70,16 +72,10 @@ export function Panel({
     children: React.ReactNode;
 }) {
     return (
-        <section className="min-w-0 rounded-lg border bg-card">
-            <header className="flex items-start justify-between gap-3 px-4 pt-3">
-                <div>
-                    <h2 className="text-sm font-semibold">{title}</h2>
-                    {description && <p className="text-xs text-muted-foreground">{description}</p>}
-                </div>
-                {action}
-            </header>
-            <div className="p-4 pt-3">{children}</div>
-        </section>
+        <FlatCard className="min-w-0">
+            <FlatCardHeader title={title} description={description} action={action} className="border-b-0 pt-3 pb-0" />
+            <CardContent className="pt-3 pb-4">{children}</CardContent>
+        </FlatCard>
     );
 }
 
@@ -159,8 +155,8 @@ const RIGHT = "text-right tabular-nums";
 
 function TeamTable({ data }: { data: Dashboard }) {
     return (
-        <section className="overflow-hidden rounded-lg border bg-card">
-            <h2 className="border-b px-4 py-2.5 text-sm font-semibold">Team in this period</h2>
+        <FlatCard>
+            <FlatCardHeader title="Team in this period" />
             <Table>
                 <TableHeader>
                     <TableRow>
@@ -198,7 +194,7 @@ function TeamTable({ data }: { data: Dashboard }) {
                     ))}
                 </TableBody>
             </Table>
-        </section>
+        </FlatCard>
     );
 }
 

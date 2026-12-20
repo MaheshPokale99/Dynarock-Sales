@@ -14,6 +14,7 @@ import {
 import Link from "next/link";
 import { useState } from "react";
 import { toast } from "sonner";
+import { FlatCard } from "@/components/common/flat-card";
 import { IconButton } from "@/components/common/icon-button";
 import { OptionSelect } from "@/components/common/option-select";
 import { EmptyState, ErrorState, PageHeader } from "@/components/common/page-header";
@@ -22,6 +23,7 @@ import { StageBadge } from "@/components/common/stage-badge";
 import { UserAvatar } from "@/components/common/user-avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { CardFooter } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
     DropdownMenu,
@@ -258,12 +260,7 @@ export function ContactsPage() {
                     }
                 />
             ) : (
-                <div
-                    className={cn(
-                        "overflow-hidden rounded-lg border bg-card transition-opacity",
-                        contacts.isPlaceholderData && "opacity-60",
-                    )}
-                >
+                <FlatCard className={cn("transition-opacity", contacts.isPlaceholderData && "opacity-60")}>
                     <Table>
                         <TableHeader>
                             <TableRow>
@@ -375,7 +372,7 @@ export function ContactsPage() {
                             ))}
                         </TableBody>
                     </Table>
-                    <div className="flex items-center justify-between gap-2 border-t px-4 py-1.5 text-xs text-muted-foreground">
+                    <CardFooter className="justify-between gap-2 bg-transparent px-4 py-1.5 text-xs text-muted-foreground">
                         <span>
                             {contacts.data.total.toLocaleString("en-IN")} contact{contacts.data.total === 1 ? "" : "s"}
                         </span>
@@ -398,8 +395,8 @@ export function ContactsPage() {
                                 </IconButton>
                             </div>
                         )}
-                    </div>
-                </div>
+                    </CardFooter>
+                </FlatCard>
             )}
             <ImportDialog open={importing} onOpenChange={setImporting} />
             <DuplicatesDialog open={merging} onOpenChange={setMerging} canMerge={me?.role === "admin"} />

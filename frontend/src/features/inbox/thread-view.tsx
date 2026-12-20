@@ -233,7 +233,7 @@ export function ThreadView({
                                 { snoozedUntil: thread.snoozedUntil },
                             )
                         }
-                        trigger={<Button variant="ghost" size="icon-sm" aria-label="Snooze" title="Snooze" />}
+                        trigger={<Button variant="ghost" size="icon-sm" aria-label="Snooze" />}
                     >
                         <Clock3 aria-hidden />
                     </SnoozeMenu>

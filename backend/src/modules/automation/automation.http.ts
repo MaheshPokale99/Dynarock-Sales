@@ -1,7 +1,7 @@
 import { Hono, type Context } from "hono";
 import { z } from "zod";
 import type { AppEnv } from "../../common/http/app-env.js";
-import { parseBody, parseParams, parseQuery } from "../../common/http/request.js";
+import { parseBody, parseParams, parsePatch, parseQuery } from "../../common/http/request.js";
 import { emailAddress, idParams, objectId } from "../../common/http/schemas.js";
 import { currentAuth, requireAuth, requireRole } from "../auth/auth.middleware.js";
 import { sendBody } from "../mail/mail.schema.js";
@@ -100,7 +100,7 @@ export class AutomationController {
 
     updateSequence = async (c: Context<AppEnv>) => {
         const { id } = parseParams(c, idParams);
-        return c.json(await this.service.updateSequence(id, await parseBody(c, sequenceBody.partial())));
+        return c.json(await this.service.updateSequence(id, await parsePatch(c, sequenceBody)));
     };
 
     deleteSequence = async (c: Context<AppEnv>) => {

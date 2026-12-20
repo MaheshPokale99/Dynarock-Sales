@@ -21,13 +21,22 @@ export const parseParams = <T extends z.ZodType>(c: Context<AppEnv>, schema: T):
 export const parseQuery = <T extends z.ZodType>(c: Context<AppEnv>, schema: T): z.infer<T> =>
     parse(schema, c.req.query());
 
-/** Reads and validates the JSON body; malformed JSON is reported as a validation error. */
-export async function parseBody<T extends z.ZodType>(c: Context<AppEnv>, schema: T): Promise<z.infer<T>> {
-    let raw: unknown;
+async function readJson(c: Context<AppEnv>): Promise<unknown> {
     try {
-        raw = await c.req.json();
+        return await c.req.json();
     } catch {
         throw new ValidationError("Request body must be valid JSON");
     }
-    return parse(schema, raw);
+}
+
+/** Reads and validates the JSON body; malformed JSON is reported as a validation error. */
+export async function parseBody<T extends z.ZodType>(c: Context<AppEnv>, schema: T): Promise<z.infer<T>> {
+    return parse(schema, await readJson(c));
+}
+
+export async function parsePatch<T extends z.ZodObject>(c: Context<AppEnv>, schema: T): Promise<Partial<z.infer<T>>> {
+    const raw = await readJson(c);
+    const data = parse(schema.partial(), raw);
+    const sent = new Set(Object.keys(raw as object));
+    return Object.fromEntries(Object.entries(data).filter(([key]) => sent.has(key))) as Partial<z.infer<T>>;
 }

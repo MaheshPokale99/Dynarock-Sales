@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { toast } from "sonner";
+import { DateTimePicker } from "@/components/common/date-picker";
 import { Button } from "@/components/ui/button";
 import {
     Dialog,
@@ -87,12 +88,7 @@ export function ReminderDialog({
                     </Field>
                     <Field>
                         <FieldLabel htmlFor="reminder-at">When</FieldLabel>
-                        <Input
-                            id="reminder-at"
-                            type="datetime-local"
-                            value={dueAt}
-                            onChange={(e) => setDueAt(e.target.value)}
-                        />
+                        <DateTimePicker id="reminder-at" label="When" value={dueAt} onChange={setDueAt} />
                         <div className="flex flex-wrap gap-1.5">
                             {choices.map((c) => (
                                 <Button

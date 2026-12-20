@@ -3,6 +3,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { Monitor, Moon, Smartphone, Sun, Type } from "lucide-react";
 import { useState } from "react";
+import { FlatCard } from "@/components/common/flat-card";
 import { ErrorState } from "@/components/common/page-header";
 import { Badge } from "@/components/ui/badge";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -121,7 +122,7 @@ function PreviewBody({ input }: { input: SendInput }) {
             ) : preview.isPending ? (
                 <Skeleton className="min-h-0 flex-1 rounded-lg" />
             ) : (
-                <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-lg border">
+                <FlatCard className="min-h-0 flex-1 bg-transparent">
                     <dl className="space-y-0.5 border-b bg-card px-4 py-2.5 text-sm">
                         <dt className="sr-only">Subject</dt>
                         <dd className="truncate text-base font-semibold">{preview.data.subject || "(no subject)"}</dd>
@@ -142,7 +143,7 @@ function PreviewBody({ input }: { input: SendInput }) {
                     ) : (
                         <EmailFrame html={preview.data.html} device={view} dark={dark} className="flex-1" />
                     )}
-                </div>
+                </FlatCard>
             )}
         </>
     );

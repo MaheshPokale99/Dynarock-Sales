@@ -47,7 +47,7 @@ export function ProfileSection({ user }: { user: User }) {
                         </div>
                         <div className="truncate text-sm text-muted-foreground">{user.email}</div>
                     </div>
-                    <input
+                    <Input
                         ref={picker}
                         type="file"
                         accept="image/png,image/jpeg,image/webp"

@@ -647,6 +647,17 @@ export interface KnowledgeEntry {
     updatedAt: string;
 }
 
+export interface ContentChanges {
+    updated: string[];
+    added: string[];
+    kept: string[];
+}
+
+export interface ContentUpdates {
+    available: boolean;
+    changes: Record<"facts" | "templates" | "plans", ContentChanges> | null;
+}
+
 export type KnowledgeInput = Omit<KnowledgeEntry, "id" | "updatedAt">;
 
 export interface Metric {
