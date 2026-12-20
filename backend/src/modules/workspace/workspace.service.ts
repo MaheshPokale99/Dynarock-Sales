@@ -4,7 +4,7 @@ import { ValidationError } from "../../common/errors/app-error.js";
 import type { AppConfig } from "../../config/env.js";
 import type { Models } from "../../database/models.js";
 import type { ActivitiesRepository } from "../activities/activities.repository.js";
-import type { EmailBrand, EmailFormat } from "../mail/email-layout.js";
+import type { EmailBrand } from "../mail/email-layout.js";
 import type { WorkspaceDoc } from "./workspace.model.js";
 
 const ID = "global";

@@ -91,7 +91,8 @@ export class ContactsController {
 
     list = async (c: Context<AppEnv>) => c.json(await this.service.list(parseQuery(c, listQuery)));
 
-    detail = async (c: Context<AppEnv>) => c.json(await this.service.detail(parseParams(c, idParams).id));
+    detail = async (c: Context<AppEnv>) =>
+        c.json(await this.service.detail(currentAuth(c).user, parseParams(c, idParams).id));
 
     create = async (c: Context<AppEnv>) => {
         const { user } = currentAuth(c);

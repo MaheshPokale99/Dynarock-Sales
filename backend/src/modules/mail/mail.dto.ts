@@ -1,7 +1,8 @@
 import { decodeEntities, type Address } from "../../integrations/gmail/mime.js";
 import type { MessageDoc, ThreadDoc } from "./mail.model.js";
+import { isUnreadFor, type Viewer } from "./read-state.js";
 
-export const toThreadDto = (t: ThreadDoc, userId?: string) => ({
+export const toThreadDto = (t: ThreadDoc, viewer: Viewer) => ({
     id: t._id.toHexString(),
     subject: t.subject,
     participants: t.participants,
@@ -12,7 +13,7 @@ export const toThreadDto = (t: ThreadDoc, userId?: string) => ({
     lastInboundAt: t.lastInboundAt,
     lastOutboundAt: t.lastOutboundAt,
     state: t.state,
-    unread: t.unread,
+    unread: isUnreadFor(t, viewer),
     hasAttachments: t.hasAttachments,
     senderIds: t.senderIds.map((id) => id.toHexString()),
     startedBy: t.startedBy?.toHexString() ?? null,
@@ -20,7 +21,7 @@ export const toThreadDto = (t: ThreadDoc, userId?: string) => ({
     organizationId: t.organizationId?.toHexString() ?? null,
     latestIntent: t.latestIntent ?? null,
     aiSummary: t.aiSummary ?? "",
-    starred: userId ? (t.starredBy ?? []).some((id) => id.toHexString() === userId) : false,
+    starred: (t.starredBy ?? []).some((id) => id.toHexString() === viewer.id),
     pinned: t.pinned ?? false,
     snoozedUntil: t.snoozedUntil && t.snoozedUntil > new Date() ? t.snoozedUntil : null,
     updatedAt: t.updatedAt,

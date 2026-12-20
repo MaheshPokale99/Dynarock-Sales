@@ -3,11 +3,12 @@ import { z } from "zod";
 import type { AppEnv } from "../../common/http/app-env.js";
 import { parseQuery } from "../../common/http/request.js";
 import type { Models } from "../../database/models.js";
-import { requireAuth } from "../auth/auth.middleware.js";
+import { currentAuth, requireAuth } from "../auth/auth.middleware.js";
 import type { ContactDoc } from "../contacts/contact.model.js";
 import { escapeRegex } from "../contacts/contacts.repository.js";
 import { unnamedEmails, withNames } from "../mail/mail.dto.js";
 import type { ThreadDoc } from "../mail/mail.model.js";
+import { isUnreadFor, type Viewer } from "../mail/read-state.js";
 import type { OrganizationDoc } from "../organizations/organization.model.js";
 import type { TemplateDoc } from "../templates/templates.js";
 
@@ -20,7 +21,7 @@ export class SearchService {
         private readonly namesByEmail: (emails: string[]) => Promise<Map<string, string>>,
     ) {}
 
-    async search(q: string) {
+    async search(viewer: Viewer, q: string) {
         const rx = new RegExp(escapeRegex(q), "i");
         const [threads, contacts, organizations, templates] = await Promise.all([
             this.models.Thread.find({
@@ -28,7 +29,7 @@ export class SearchService {
             })
                 .sort({ lastMessageAt: -1 })
                 .limit(LIMIT)
-                .select("subject participants lastMessageAt unread")
+                .select("subject participants lastMessageAt lastInboundAt unread readBy unreadBy")
                 .lean<ThreadDoc[]>(),
             this.models.Contact.find({ $or: [{ name: rx }, { email: rx }, { designation: rx }, { phone: rx }] })
                 .sort({ updatedAt: -1 })
@@ -53,7 +54,7 @@ export class SearchService {
                 subject: t.subject,
                 participants: withNames(t.participants.slice(0, 3), names),
                 lastMessageAt: t.lastMessageAt,
-                unread: t.unread,
+                unread: isUnreadFor(t, viewer),
             })),
             contacts: contacts.map((c) => ({
                 id: c._id.toHexString(),
@@ -76,7 +77,8 @@ export class SearchService {
 export class SearchController {
     constructor(private readonly service: SearchService) {}
 
-    search = async (c: Context<AppEnv>) => c.json(await this.service.search(parseQuery(c, query).q));
+    search = async (c: Context<AppEnv>) =>
+        c.json(await this.service.search(currentAuth(c).user, parseQuery(c, query).q));
 }
 
 export const createSearchRoutes = (controller: SearchController) =>

@@ -99,7 +99,7 @@ Follow [docs/gmail-setup.md](docs/gmail-setup.md): create the Google Cloud OAuth
 | `npm run dev:fake-mail` | API with a fake Gmail, for trying the Inbox |
 | `npm run check:ai` | Calls Gemini once with your key to confirm AI works |
 | `npm run build` / `start` | Compile to `dist/` and run it |
-| `npm run admin:reset-password` | Set a new password for an admin who is locked out |
+| `npm run admin:reset-password` | Reset the bootstrap admin to the password in `.env` |
 
 | In `frontend` | What it does |
 | --- | --- |
@@ -195,8 +195,13 @@ The limits and email design values are only defaults. Once an admin saves **Sett
 | GET / POST / PATCH / DELETE | `/templates` | signed in (edit: own or admin) | Saved emails |
 | POST | `/templates/starters` | admin | Add the starter templates |
 | POST | `/templates/:id/render` | signed in | Template filled in for the first recipient (`{{contact.firstName}}`, `{{organization.name}}`, `{{sender.name}}` …) |
+| GET | `/pulse` | signed in | The one check each open window makes every minute: counts, mailbox status, approvals and scheduled emails |
 | GET | `/health` | signed in | Version and status |
 | GET | `/healthz` · `/readyz` · `/brand/logo/:version` (outside `/api`) | public | Probes; the logo used in emails |
+
+How new mail arrives: the API asks Gmail for changes once a minute (`GMAIL_SYNC_INTERVAL_SECONDS`), whether or not anyone has the app open, so client replies always stop follow-ups. Gmail only returns what changed since the last check. Each open window makes one small `/pulse` request a minute and reloads lists only when something changed. A hidden window makes none, unless that person turned on alerts. A client email therefore appears within about two minutes, or straight away with **Sync now**.
+
+Read and unread are personal: a client email is unread for everyone until each person opens it or replies, and opening it doesn't change it for anyone else. People who join later don't see older mail as unread. "Needs reply" and "Closed" stay shared by the team.
 
 How contacts work: every email sent or received creates the contact if needed and links them to the college with the same email domain (never for gmail.com and other personal providers). Stages move forward on their own, New → Contacted when we email, → Replied when they answer, and never backwards. Unsubscribed, bounced and do-not-contact people can't be emailed.
 

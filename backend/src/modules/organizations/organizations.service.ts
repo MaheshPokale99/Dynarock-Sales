@@ -4,6 +4,7 @@ import type { ActivitiesRepository } from "../activities/activities.repository.j
 import type { ContactsRepository } from "../contacts/contacts.repository.js";
 import { FREE_EMAIL_DOMAINS, type ContactsService } from "../contacts/contacts.service.js";
 import { nameThreads, toThreadDto, unnamedEmails } from "../mail/mail.dto.js";
+import type { Viewer } from "../mail/read-state.js";
 import type { MailRepository } from "../mail/mail.repository.js";
 import type { OrganizationDoc, OrganizationType } from "./organization.model.js";
 import type { OrganizationInput, OrganizationsRepository } from "./organizations.repository.js";
@@ -72,7 +73,7 @@ export class OrganizationsService {
         );
     }
 
-    async detail(id: string) {
+    async detail(viewer: Viewer, id: string) {
         const org = await this.require(id);
         const { items: contacts, total } = await this.deps.contacts.list({ organizationId: id, page: 1, limit: 200 });
         const threads = await this.deps.mail.threadsFor(
@@ -87,7 +88,7 @@ export class OrganizationsService {
             ),
             contacts: await this.deps.contactsService.dtos(contacts),
             threads: nameThreads(
-                threads.map((t) => toThreadDto(t)),
+                threads.map((t) => toThreadDto(t, viewer)),
                 await this.deps.contacts.namesByEmail(unnamedEmails(threads.flatMap((t) => t.participants))),
             ),
         };

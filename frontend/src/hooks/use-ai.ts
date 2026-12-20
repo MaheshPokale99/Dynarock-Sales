@@ -14,23 +14,11 @@ export const aiKeys = {
 
 export const useAiStatus = () => useQuery({ queryKey: aiKeys.status, queryFn: api.ai.status, staleTime: 5 * 60_000 });
 
-export function useSuggestions(p: { status?: SuggestionStatus; threadId?: string }) {
-    const { data: ai } = useAiStatus();
-    return useQuery({
-        queryKey: aiKeys.list(p),
-        queryFn: () => api.ai.suggestions(p),
-        refetchInterval: ai?.enabled && p.status === "pending" && !p.threadId ? 60_000 : false,
-    });
-}
+export const useSuggestions = (p: { status?: SuggestionStatus; threadId?: string }) =>
+    useQuery({ queryKey: aiKeys.list(p), queryFn: () => api.ai.suggestions(p) });
 
-export function useSuggestionCounts() {
-    const { data: ai } = useAiStatus();
-    return useQuery({
-        queryKey: aiKeys.counts,
-        queryFn: api.ai.counts,
-        refetchInterval: ai?.enabled ? 60_000 : false,
-    });
-}
+export const useSuggestionCounts = () =>
+    useQuery({ queryKey: aiKeys.counts, queryFn: api.ai.counts, staleTime: 5 * 60_000 });
 
 function useRefresh() {
     const qc = useQueryClient();

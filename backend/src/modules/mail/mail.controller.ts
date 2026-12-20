@@ -17,7 +17,7 @@ export class MailController {
 
     list = async (c: Context<AppEnv>) => c.json(await this.service.list(currentAuth(c).user, parseQuery(c, listQuery)));
 
-    counts = async (c: Context<AppEnv>) => c.json(await this.service.counts());
+    counts = async (c: Context<AppEnv>) => c.json(await this.service.counts(currentAuth(c).user));
 
     detail = async (c: Context<AppEnv>) =>
         c.json(await this.service.detail(currentAuth(c).user, parseParams(c, idParams).id));

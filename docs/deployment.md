@@ -5,15 +5,15 @@ Target setup:
 | Part | Address | Where |
 | --- | --- | --- |
 | Web app (Next.js) | `https://sales.dynarock.in` | Vercel, or the same server as the API |
-| API (Hono + workers) | `https://api.sales.dynarock.in` | An always-on server: a small VPS, Render, Railway, or a container service |
+| API (Hono + workers) | `https://api.sales.dynarock.in` | Google Cloud Run, paid per request: follow [deploy/gcp](../deploy/gcp/README.md). Or an always-on server, covered in section 1 |
 | Database | MongoDB Atlas, database `dynarock_sales` | Already set up |
 | Mail | `sales@dynarock.in` through the Gmail API | Already set up ([gmail-setup.md](gmail-setup.md)) |
 
 Both addresses are on `dynarock.in`, so the sign-in cookie works across them with no extra configuration.
 
-> **The API must run all the time.** It checks Gmail every minute and sends follow-ups in the background. Serverless platforms that sleep between requests (Vercel functions, Netlify functions) won't work for the API. The web app can go on Vercel.
+> **Background work needs one of two setups.** On Cloud Run, the container stops when idle and Cloud Scheduler calls `/internal/tick` every minute (`WORKER_MODE=cron`). On your own server, the API must run all the time (`WORKER_MODE=timers`, the default). With neither, new mail isn't fetched and follow-ups aren't sent.
 
-## 1. API server
+## 1. API on your own server
 
 Requirements: Node 22.13 or newer (or Docker), and port 5000 behind HTTPS.
 
@@ -160,14 +160,14 @@ To recover for real:
 
 1. Stop the API, so no follow-ups are sent from old data.
 2. Restore to a new database and point `MONGODB_URI` at it.
-3. Open `/readyz`, then sign in with **automation paused** (Settings → Follow-up automation) if you can; check the Follow-ups page for emails that already went out after the backup was taken, and cancel those.
+3. Open `/readyz`, then sign in and pause automation straight away (**Settings → Follow-up automation**). On the Follow-ups page, cancel anything that already went out after the backup was taken, then turn automation back on.
 4. If `ENCRYPTION_KEY` was lost, set a new one and connect Gmail again.
 
 | If this happens | Do this |
 | --- | --- |
-| The only admin is locked out | `npm run admin:reset-password` in `backend` on the server |
+| The only admin is locked out | Set `BOOTSTRAP_ADMIN_PASSWORD` in `backend/.env`, then run `npm run admin:reset-password` in `backend` |
 | Gmail shows as disconnected | Settings → Shared mailbox → Connect Gmail; mail received meanwhile is fetched on reconnect |
-| An email is marked "couldn't confirm it was sent" | Check the Sent folder in Gmail before sending it again |
+| An email says the server stopped while sending it | Check **Sent** before sending it again |
 | A bad release | Run the previous image; new fields are optional, so older versions still read the data |
 
 ## Running more than one API instance

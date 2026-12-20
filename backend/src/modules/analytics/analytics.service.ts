@@ -6,6 +6,7 @@ import type { ScheduledEmailDoc } from "../automation/automation.model.js";
 import { startOfLocalDay } from "../automation/send-window.js";
 import { CONTACT_STAGES } from "../contacts/contact.model.js";
 import { unnamedEmails, withNames } from "../mail/mail.dto.js";
+import { unreadFilter } from "../mail/read-state.js";
 import type { MessageDoc, ThreadDoc } from "../mail/mail.model.js";
 import type { UserDoc } from "../users/user.model.js";
 import type { User } from "../users/users.types.js";
@@ -51,7 +52,7 @@ export class AnalyticsService {
         private readonly models: Models,
         private readonly now: () => Date = () => new Date(),
         private readonly namesByEmail: (emails: string[]) => Promise<Map<string, string>> = () =>
-            Promise.resolve(new Map()),
+            Promise.resolve(new Map<string, string>()),
     ) {}
 
     async today(user: User) {
@@ -71,7 +72,7 @@ export class AnalyticsService {
                     .limit(6)
                     .select("subject participants lastMessageAt latestIntent")
                     .lean<Pick<ThreadDoc, "_id" | "subject" | "participants" | "lastMessageAt" | "latestIntent">[]>(),
-                this.models.Thread.countDocuments({ unread: true }),
+                this.models.Thread.countDocuments({ $and: [unreadFilter(user), { $or: waiting.$or }] }),
                 this.models.Suggestion.countDocuments({ status: "pending" }),
                 this.models.ScheduledEmail.countDocuments({ ...scheduled, sendAt: { $lt: endOfDay } }),
                 this.models.ScheduledEmail.countDocuments({ ...scheduled, heldReason: { $nin: ["", null] } }),

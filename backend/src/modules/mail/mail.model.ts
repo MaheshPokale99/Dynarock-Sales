@@ -37,6 +37,8 @@ export interface ThreadDoc {
     lastOutboundAt: Date | null;
     state: ThreadState;
     unread: boolean;
+    readBy: Types.ObjectId[];
+    unreadBy: Types.ObjectId[];
     hasAttachments: boolean;
     // Team members who sent at least one message here.
     senderIds: Types.ObjectId[];
@@ -66,6 +68,8 @@ export const threadSchema = new Schema<ThreadDoc>(
         lastOutboundAt: { type: Date, default: null },
         state: { type: String, enum: THREAD_STATES, required: true },
         unread: { type: Boolean, default: false },
+        readBy: { type: [Schema.Types.ObjectId], default: [] },
+        unreadBy: { type: [Schema.Types.ObjectId], default: [] },
         hasAttachments: { type: Boolean, default: false },
         senderIds: { type: [Schema.Types.ObjectId], default: [] },
         startedBy: { type: Schema.Types.ObjectId, ref: "User", default: null },
@@ -89,6 +93,7 @@ threadSchema.index({ state: 1, lastMessageAt: -1 });
 threadSchema.index({ senderIds: 1, lastMessageAt: -1 });
 threadSchema.index({ "participants.email": 1 });
 threadSchema.index({ unread: 1, lastMessageAt: -1 });
+threadSchema.index({ unreadBy: 1 });
 threadSchema.index({ lastOutboundAt: -1 });
 threadSchema.index({ starredBy: 1, lastMessageAt: -1 });
 threadSchema.index({ pinned: 1, lastMessageAt: -1 });

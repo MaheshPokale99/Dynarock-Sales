@@ -3,6 +3,7 @@ import type { Models } from "../../database/models.js";
 import type { ParsedMessage } from "../../integrations/gmail/mime.js";
 import type { Intent } from "../ai/ai.model.js";
 import type { MessageDoc, MessageOrigin, ThreadDoc, ThreadState } from "./mail.model.js";
+import { unreadFilter, type Viewer } from "./read-state.js";
 
 export const THREAD_FOLDERS = [
     "all",
@@ -29,7 +30,7 @@ export interface ThreadQuery {
     attachments?: boolean;
     intent?: Intent;
     unread?: boolean;
-    userId: string;
+    viewer: Viewer;
     limit: number;
 }
 
@@ -116,11 +117,11 @@ export class MailRepository {
         if (query.folder === "needs_reply" || query.folder === "awaiting_reply" || query.folder === "closed") {
             and.push({ state: query.folder satisfies ThreadState });
         } else if (query.folder === "unread") {
-            and.push({ unread: true });
+            and.push(unreadFilter(query.viewer));
         } else if (query.folder === "sent") {
             and.push({ lastOutboundAt: { $ne: null } });
         } else if (query.folder === "starred") {
-            and.push({ starredBy: new Types.ObjectId(query.userId) });
+            and.push({ starredBy: new Types.ObjectId(query.viewer.id) });
         }
         if (query.folder === "snoozed") {
             and.push({ snoozedUntil: { $gt: now } });
@@ -130,7 +131,8 @@ export class MailRepository {
         if (query.sentBy && Types.ObjectId.isValid(query.sentBy)) {
             and.push({ senderIds: new Types.ObjectId(query.sentBy) });
         }
-        if (query.unread !== undefined) and.push({ unread: query.unread });
+        if (query.unread !== undefined)
+            and.push(query.unread ? unreadFilter(query.viewer) : { $nor: [unreadFilter(query.viewer)] });
         if (query.attachments !== undefined) and.push({ hasAttachments: query.attachments });
         if (query.intent) and.push({ latestIntent: query.intent });
         if (query.after) and.push({ lastMessageAt: { $gte: query.after } });
@@ -210,6 +212,17 @@ export class MailRepository {
         );
     }
 
+    async setRead(id: Types.ObjectId, userId: string, read: boolean) {
+        const user = new Types.ObjectId(userId);
+        await this.models.Thread.updateOne(
+            { _id: id },
+            read
+                ? { $addToSet: { readBy: user }, $pull: { unreadBy: user } }
+                : { $addToSet: { unreadBy: user }, $pull: { readBy: user } },
+            { timestamps: false },
+        );
+    }
+
     threadsFor(filter: { contactIds?: Types.ObjectId[]; organizationId?: Types.ObjectId }, limit: number) {
         const or: QueryFilter<ThreadDoc>[] = [];
         if (filter.contactIds?.length) or.push({ contactIds: { $in: filter.contactIds } });
@@ -247,16 +260,26 @@ export class MailRepository {
         });
     }
 
-    async counts(): Promise<{ needs_reply: number; unread: number; snoozed: number; version: string | null }> {
+    async version(): Promise<string | null> {
+        const latest = await this.models.Thread.findOne()
+            .sort({ updatedAt: -1 })
+            .select("updatedAt")
+            .lean<{ updatedAt: Date }>();
+        return latest?.updatedAt.toISOString() ?? null;
+    }
+
+    async counts(
+        viewer: Viewer,
+    ): Promise<{ needs_reply: number; unread: number; snoozed: number; version: string | null }> {
         const now = new Date();
         const awake: QueryFilter<ThreadDoc> = { $or: [{ snoozedUntil: null }, { snoozedUntil: { $lte: now } }] };
-        const [needsReply, unread, snoozed, latest] = await Promise.all([
+        const [needsReply, unread, snoozed, version] = await Promise.all([
             this.models.Thread.countDocuments({ state: "needs_reply", ...awake }),
-            this.models.Thread.countDocuments({ unread: true, ...awake }),
+            this.models.Thread.countDocuments({ $and: [unreadFilter(viewer), awake] }),
             this.models.Thread.countDocuments({ snoozedUntil: { $gt: now } }),
-            this.models.Thread.findOne().sort({ updatedAt: -1 }).select("updatedAt").lean<{ updatedAt: Date }>(),
+            this.version(),
         ]);
-        return { needs_reply: needsReply, unread, snoozed, version: latest?.updatedAt.toISOString() ?? null };
+        return { needs_reply: needsReply, unread, snoozed, version };
     }
 
     async recipientSuggestions(q: string, limit: number): Promise<{ email: string; name: string }[]> {

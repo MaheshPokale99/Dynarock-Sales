@@ -228,6 +228,21 @@ function showContextMenu(_event, params) {
     if (items.length) Menu.buildFromTemplate(items).popup({ window: mainWindow });
 }
 
+function themedIcon() {
+    const file = nativeTheme.shouldUseDarkColorsForSystemIntegratedUI ? "tray-dark.png" : "tray-light.png";
+    return nativeImage.createFromPath(path.join(__dirname, "assets", file));
+}
+
+function trayImage() {
+    return icon.resize({ width: 32, height: 32, quality: "best" });
+}
+
+function refreshIcons() {
+    icon = themedIcon();
+    tray?.setImage(trayImage());
+    mainWindow?.setIcon(icon);
+}
+
 function createWindow(visible) {
     const saved = store.settings().rememberWindow ? store.windowState() : null;
     const { maximized, ...bounds } = initialBounds(screen, saved);
@@ -436,7 +451,7 @@ function start() {
     store = createStore(app.getPath("userData"));
     process.on("uncaughtException", (error) => log.error("uncaught", error));
     process.on("unhandledRejection", (error) => log.error("unhandled", error instanceof Error ? error : String(error)));
-    icon = nativeImage.createFromPath(path.join(__dirname, "assets", "tray.png"));
+    icon = themedIcon();
     Menu.setApplicationMenu(null);
     session.defaultSession.setPermissionRequestHandler((contents, permission, allow) =>
         allow(isAppUrl(contents.getURL()) && ALLOWED_PERMISSIONS.has(permission)),
@@ -453,8 +468,9 @@ function start() {
         },
     });
     registerBridge();
-    tray = new Tray(icon.resize({ width: 32, height: 32 }));
+    tray = new Tray(trayImage());
     tray.on("click", showWindow);
+    nativeTheme.on("updated", refreshIcons);
     refreshTray();
     applyStartup();
     const startHidden = process.argv.includes(HIDDEN_FLAG) && store.settings().startMinimized;

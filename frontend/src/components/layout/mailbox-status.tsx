@@ -11,7 +11,7 @@ import { errorMessage, type MailboxStatus } from "@/lib/api";
 import { timeAgo } from "@/lib/time";
 import { cn } from "@/lib/utils";
 
-const STALE_MS = 15 * 60_000;
+const STALE_MS = 5 * 60_000;
 
 const STATUS_TEXT: Record<MailboxStatus["status"], string> = {
     connected: "Connected",

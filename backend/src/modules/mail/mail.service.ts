@@ -91,10 +91,10 @@ export class MailService {
         this.now = deps.now ?? (() => new Date());
     }
 
-    async list(user: User, query: Omit<ThreadQuery, "limit" | "userId">) {
+    async list(user: User, query: Omit<ThreadQuery, "limit" | "viewer">) {
         const [threads, counts] = await Promise.all([
-            this.deps.mail.listThreads({ ...query, userId: user.id, limit: PAGE_SIZE + 1 }),
-            this.deps.mail.counts(),
+            this.deps.mail.listThreads({ ...query, viewer: user, limit: PAGE_SIZE + 1 }),
+            this.deps.mail.counts(user),
         ]);
         const pinsFirst = !query.before && query.sort !== "oldest" && !["sent", "snoozed"].includes(query.folder);
         const size = PAGE_SIZE + (pinsFirst ? threads.filter((t) => t.pinned).length : 0);
@@ -105,7 +105,7 @@ export class MailService {
         const names = await this.deps.contacts.namesByEmail(unnamedEmails(page.flatMap((t) => t.participants)));
         return {
             threads: nameThreads(
-                page.map((t) => toThreadDto(t, user.id)),
+                page.map((t) => toThreadDto(t, user)),
                 names,
             ),
             nextBefore: more && cursor ? cursor.toISOString() : null,
@@ -114,22 +114,22 @@ export class MailService {
         };
     }
 
-    counts() {
-        return this.deps.mail.counts();
+    counts(user: User) {
+        return this.deps.mail.counts(user);
     }
 
     async detail(user: User, threadId: string) {
         const thread = await this.requireThread(threadId);
-        const [messages, contacts, { version }] = await Promise.all([
+        const [messages, contacts, version] = await Promise.all([
             this.deps.mail.messagesOf(thread._id, true),
             this.deps.contacts.forThread(thread.contactIds ?? []),
-            this.deps.mail.counts(),
+            this.deps.mail.version(),
         ]);
         const names = await this.deps.contacts.namesByEmail(
             unnamedEmails([...thread.participants, ...messages.flatMap((m) => [m.from, ...m.to, ...m.cc])]),
         );
         return {
-            thread: nameThreads([toThreadDto(thread, user.id)], names)[0]!,
+            thread: nameThreads([toThreadDto(thread, user)], names)[0]!,
             messages: nameMessages(messages.map(toMessageDto), names),
             contacts,
             version,
@@ -150,8 +150,8 @@ export class MailService {
                     ? "needs_reply"
                     : "awaiting_reply";
         if (patch.starred !== undefined) await this.deps.mail.setStar(thread._id, user.id, patch.starred);
+        if (patch.unread !== undefined) await this.deps.mail.setRead(thread._id, user.id, !patch.unread);
         const set = {
-            ...(patch.unread !== undefined ? { unread: patch.unread } : {}),
             ...(patch.pinned !== undefined ? { pinned: patch.pinned } : {}),
             ...(patch.snoozedUntil !== undefined ? { snoozedUntil: patch.snoozedUntil } : {}),
             ...(state ? { state } : {}),
@@ -159,8 +159,8 @@ export class MailService {
         const updated = Object.keys(set).length
             ? await this.deps.mail.updateThread(thread._id, set)
             : await this.deps.mail.findThread(threadId);
-        if (patch.unread === false && thread.unread) void this.markReadInGmail(thread);
-        return toThreadDto(updated ?? thread, user.id);
+        if (patch.unread === false && thread.unread && !thread.readBy?.length) void this.markReadInGmail(thread);
+        return toThreadDto(updated ?? thread, user);
     }
 
     async updateMany(user: User, ids: string[], patch: ThreadPatch) {

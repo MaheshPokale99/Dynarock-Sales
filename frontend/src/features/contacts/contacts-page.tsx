@@ -282,12 +282,14 @@ export function ContactsPage() {
                                     />
                                 </TableHead>
                                 <TableHead>Contact</TableHead>
-                                <TableHead className="hidden md:table-cell">College</TableHead>
+                                <TableHead className="hidden lg:table-cell">College</TableHead>
                                 <TableHead>Stage</TableHead>
                                 <TableHead className="hidden xl:table-cell">Tags</TableHead>
-                                <TableHead className="hidden lg:table-cell">Owner</TableHead>
+                                <TableHead className="hidden xl:table-cell">Owner</TableHead>
                                 <TableHead className="hidden lg:table-cell">Last emailed</TableHead>
-                                <TableHead className="hidden pr-4 sm:table-cell">Last reply</TableHead>
+                                <TableHead className="hidden pr-4 sm:table-cell md:hidden lg:table-cell">
+                                    Last reply
+                                </TableHead>
                             </TableRow>
                         </TableHeader>
                         <TableBody>
@@ -330,7 +332,7 @@ export function ContactsPage() {
                                             </span>
                                         </Link>
                                     </TableCell>
-                                    <TableCell className="hidden max-w-56 truncate md:table-cell">
+                                    <TableCell className="hidden max-w-56 truncate lg:table-cell">
                                         {c.organization?.name}
                                     </TableCell>
                                     <TableCell>
@@ -360,13 +362,13 @@ export function ContactsPage() {
                                             )}
                                         </span>
                                     </TableCell>
-                                    <TableCell className="hidden truncate lg:table-cell">
+                                    <TableCell className="hidden truncate xl:table-cell">
                                         {c.ownerId ? teamNames.get(c.ownerId) : ""}
                                     </TableCell>
                                     <TableCell className="hidden text-muted-foreground lg:table-cell">
                                         {c.lastContactedAt ? listTime(c.lastContactedAt) : "Never"}
                                     </TableCell>
-                                    <TableCell className="hidden pr-4 text-muted-foreground sm:table-cell">
+                                    <TableCell className="hidden pr-4 text-muted-foreground sm:table-cell md:hidden lg:table-cell">
                                         {c.lastRepliedAt ? listTime(c.lastRepliedAt) : ""}
                                     </TableCell>
                                 </TableRow>

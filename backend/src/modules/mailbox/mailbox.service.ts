@@ -18,6 +18,8 @@ const STATE_TTL_MS = 10 * 60_000;
 export type CallbackReason = "access_denied" | "google_error" | "expired" | "not_admin" | "wrong_account";
 const RECONNECT_MESSAGE =
     "Google access for the mailbox was revoked or expired. An admin needs to reconnect it in Settings.";
+const UNREADABLE_LOGIN_MESSAGE =
+    "The saved Gmail login can't be read, so new mail isn't arriving. An admin needs to connect Gmail again in Settings.";
 
 export interface MailboxStatus {
     configured: boolean;
@@ -129,7 +131,13 @@ export class MailboxService {
     async disconnect(actorId: string): Promise<void> {
         const doc = await this.deps.mailboxes.findByEmail(this.deps.config.mailboxAddress);
         if (!doc) return;
-        if (doc.auth) await this.deps.oauth.revoke(decrypt(doc.auth.refreshTokenEnc, this.key));
+        if (doc.auth) {
+            try {
+                await this.deps.oauth.revoke(decrypt(doc.auth.refreshTokenEnc, this.key));
+            } catch (error) {
+                this.deps.logger.warn({ err: error }, "Couldn't revoke the Gmail login while disconnecting");
+            }
+        }
         await this.deps.mailboxes.update(doc._id, { status: "disconnected", auth: null, lastError: null });
         await this.deps.activities.record({
             actor: { type: "user", userId: actorId },
@@ -147,9 +155,10 @@ export class MailboxService {
         }
         if (doc.status === "error" && doc.lastError === RECONNECT_MESSAGE) throw new ConflictError(RECONNECT_MESSAGE);
 
-        let accessToken = decrypt(doc.auth.accessTokenEnc, key);
+        const saved = await this.readTokens(doc);
+        let accessToken = saved.accessToken;
         let expiresAt = doc.auth.expiresAt;
-        const refreshToken = decrypt(doc.auth.refreshTokenEnc, key);
+        const refreshToken = saved.refreshToken;
 
         const token = async () => {
             if (expiresAt.getTime() > Date.now()) return accessToken;
@@ -170,6 +179,21 @@ export class MailboxService {
             }
         };
         return { doc, api: this.deps.createApi(token) };
+    }
+
+    private async readTokens(doc: MailboxDoc): Promise<{ accessToken: string; refreshToken: string }> {
+        try {
+            return {
+                accessToken: decrypt(doc.auth!.accessTokenEnc, this.key),
+                refreshToken: decrypt(doc.auth!.refreshTokenEnc, this.key),
+            };
+        } catch (error) {
+            if (doc.lastError !== UNREADABLE_LOGIN_MESSAGE) {
+                this.deps.logger.error({ err: error }, "The saved Gmail login can't be read with this ENCRYPTION_KEY");
+                await this.deps.mailboxes.update(doc._id, { status: "error", lastError: UNREADABLE_LOGIN_MESSAGE });
+            }
+            throw new ConflictError(UNREADABLE_LOGIN_MESSAGE);
+        }
     }
 
     async recordSync(doc: MailboxDoc, patch: { historyId?: string; error?: string | null }): Promise<void> {

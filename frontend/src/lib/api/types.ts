@@ -426,6 +426,13 @@ export interface ScheduledCounts {
     paused: boolean;
 }
 
+export interface Pulse {
+    threads: ThreadCounts;
+    mailbox: MailboxStatus;
+    approvals: { pending: number };
+    scheduled: ScheduledCounts;
+}
+
 export type ContactStage =
     "new" | "contacted" | "replied" | "demo_scheduled" | "demo_done" | "proposal" | "negotiation" | "won" | "lost";
 export type ContactRole =

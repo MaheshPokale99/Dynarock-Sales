@@ -15,6 +15,7 @@ import { useHotkeys } from "@/hooks/use-hotkeys";
 import { useMailChanges, useThreadCounts } from "@/hooks/use-mail";
 import { useMailNotifications } from "@/hooks/use-mail-notifications";
 import { useApplyPreferences } from "@/hooks/use-preferences";
+import { usePulse } from "@/hooks/use-pulse";
 import { errorMessage, type User } from "@/lib/api";
 import { desktop } from "@/lib/desktop";
 import { useDevice } from "@/lib/device-store";
@@ -69,6 +70,7 @@ function SignedInShell({ me, children }: { me: User; children: React.ReactNode }
     const [shortcuts, setShortcuts] = useState(false);
     const { data: counts } = useThreadCounts();
     const formatKey = useApplyPreferences(me.preferences);
+    usePulse();
     useMailChanges();
     useMailNotifications(me.id, me.preferences);
 

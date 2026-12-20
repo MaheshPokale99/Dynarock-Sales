@@ -19,9 +19,6 @@ import {
     type ThreadPage,
     type ThreadPatch,
 } from "@/lib/api";
-import { useNotificationsEnabled } from "@/lib/mail-notifications";
-
-const POLL_MS = 30_000;
 
 export const mailKeys = {
     mailbox: ["mailbox"] as const,
@@ -43,9 +40,7 @@ export const useMailbox = () =>
     useQuery({
         queryKey: mailKeys.mailbox,
         queryFn: api.mailbox.status,
-        staleTime: 30_000,
-        refetchInterval: 60_000,
-        refetchOnWindowFocus: true,
+        staleTime: 5 * 60_000,
     });
 
 export function useThreads(filters: ThreadFilters, enabled = true) {
@@ -59,16 +54,8 @@ export function useThreads(filters: ThreadFilters, enabled = true) {
     });
 }
 
-export const useThreadCounts = () => {
-    const alerts = useNotificationsEnabled();
-    return useQuery({
-        queryKey: mailKeys.counts,
-        queryFn: api.threads.counts,
-        refetchInterval: POLL_MS,
-        refetchIntervalInBackground: alerts,
-        refetchOnWindowFocus: true,
-    });
-};
+export const useThreadCounts = () =>
+    useQuery({ queryKey: mailKeys.counts, queryFn: api.threads.counts, staleTime: 5 * 60_000 });
 
 export const threadQuery = (id: string) => ({
     queryKey: mailKeys.thread(id),
@@ -108,22 +95,21 @@ export function useMailChanges() {
             keepInFlight,
         );
         if (changed) {
-            void qc.invalidateQueries({ queryKey: ["ai", "suggestions"] }, keepInFlight);
+            void qc.invalidateQueries({ queryKey: ["ai", "suggestions", "list"] }, keepInFlight);
             void qc.invalidateQueries({ queryKey: ["automation", "thread"] }, keepInFlight);
             void qc.invalidateQueries({ queryKey: ["analytics", "today"] }, keepInFlight);
         }
     }, [qc, version]);
 }
 
-function patchLists(qc: QueryClient, ids: Set<string>, change: (t: Thread) => Thread, version?: string) {
+function patchLists(qc: QueryClient, ids: Set<string>, change: (t: Thread) => Thread) {
     qc.setQueriesData<ThreadLists>({ queryKey: mailKeys.lists }, (old) =>
         old
             ? {
                   ...old,
-                  pages: old.pages.map((page, i) => ({
+                  pages: old.pages.map((page) => ({
                       ...page,
                       threads: page.threads.map((t) => (ids.has(t.id) ? change(t) : t)),
-                      counts: i === 0 && version ? { ...page.counts, version } : page.counts,
                   })),
               }
             : old,
@@ -156,9 +142,15 @@ export function useUpdateThread() {
         },
         onSuccess: (thread, { quiet }) => {
             qc.setQueryData<ThreadDetail>(mailKeys.thread(thread.id), (old) =>
-                old ? { ...old, thread, version: thread.updatedAt } : old,
+                old
+                    ? {
+                          ...old,
+                          thread,
+                          version: (old.version ?? "") > thread.updatedAt ? old.version : thread.updatedAt,
+                      }
+                    : old,
             );
-            if (quiet) patchLists(qc, new Set([thread.id]), () => thread, thread.updatedAt);
+            if (quiet) patchLists(qc, new Set([thread.id]), () => thread);
             else void qc.invalidateQueries({ queryKey: mailKeys.lists });
             void qc.invalidateQueries({ queryKey: mailKeys.counts });
             void qc.invalidateQueries({ queryKey: ["analytics", "today"] });

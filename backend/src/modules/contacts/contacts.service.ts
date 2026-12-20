@@ -11,6 +11,7 @@ import { isDuplicateKey } from "../../database/database.js";
 import type { ActivitiesRepository } from "../activities/activities.repository.js";
 import type { ActivityDoc } from "../activities/activity.model.js";
 import { nameThreads, toThreadDto, unnamedEmails } from "../mail/mail.dto.js";
+import type { Viewer } from "../mail/read-state.js";
 import type { MessageDoc } from "../mail/mail.model.js";
 import type { MailRepository } from "../mail/mail.repository.js";
 import type { OrganizationDoc } from "../organizations/organization.model.js";
@@ -185,7 +186,7 @@ export class ContactsService {
         return { items: await this.dtos(items), total, page: query.page, pageSize: query.limit };
     }
 
-    async detail(id: string) {
+    async detail(viewer: Viewer, id: string) {
         const contact = await this.require(id);
         const threads = await this.deps.mail.threadsFor({ contactIds: [contact._id] }, 100);
         const activities = await this.deps.activities.forContact(
@@ -196,7 +197,7 @@ export class ContactsService {
         return {
             contact: (await this.dtos([contact]))[0]!,
             threads: nameThreads(
-                threads.map((t) => toThreadDto(t)),
+                threads.map((t) => toThreadDto(t, viewer)),
                 await this.deps.contacts.namesByEmail(unnamedEmails(threads.flatMap((t) => t.participants))),
             ),
             activities: activities.map(toActivityDto),

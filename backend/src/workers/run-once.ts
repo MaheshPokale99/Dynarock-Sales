@@ -24,7 +24,7 @@ export async function runWorkersOnce(deps: {
 
     try {
         if ((await deps.mailbox.status()).status !== "disconnected") {
-            run.synced = (await deps.sync.syncNow({ minIntervalMs: deps.syncIntervalMs }))?.added ?? 0;
+            run.synced = (await deps.sync.syncNow({ minIntervalMs: deps.syncIntervalMs / 2 }))?.added ?? 0;
         }
     } catch (error) {
         deps.logger.warn({ err: error }, "Mail sync run failed");

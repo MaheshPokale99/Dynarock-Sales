@@ -8,13 +8,13 @@ export const useDashboard = (days: 7 | 30 | 90) =>
         queryKey: ["analytics", "dashboard", days],
         queryFn: () => api.analytics.dashboard(days),
         placeholderData: keepPreviousData,
-        refetchInterval: 5 * 60_000,
+        staleTime: 5 * 60_000,
     });
 
 export const useToday = () =>
     useQuery({
         queryKey: ["analytics", "today"],
         queryFn: api.analytics.today,
-        refetchInterval: 2 * 60_000,
+        staleTime: 5 * 60_000,
         refetchOnWindowFocus: true,
     });

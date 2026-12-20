@@ -38,7 +38,8 @@ export class OrganizationsController {
         return c.json(await this.service.list(q, type));
     };
 
-    detail = async (c: Context<AppEnv>) => c.json(await this.service.detail(parseParams(c, idParams).id));
+    detail = async (c: Context<AppEnv>) =>
+        c.json(await this.service.detail(currentAuth(c).user, parseParams(c, idParams).id));
 
     create = async (c: Context<AppEnv>) =>
         c.json(await this.service.create(currentAuth(c).user.id, await parseBody(c, createBody)), 201);

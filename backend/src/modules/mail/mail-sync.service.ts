@@ -12,7 +12,12 @@ import type { MailRepository } from "./mail.repository.js";
 // Mail we never pull into the app.
 const SKIP_LABELS = new Set(["SPAM", "TRASH", "DRAFT", "CHAT", "CATEGORY_PROMOTIONS", "CATEGORY_SOCIAL"]);
 const SYNC_LOCK = "gmail-sync";
-const FALLBACK_QUERY = "newer_than:7d -in:spam -in:trash -in:drafts";
+const DAY_MS = 24 * 60 * 60_000;
+
+const fallbackQuery = (lastSyncAt: Date | null | undefined) => {
+    const since = Math.min(Date.now() - 7 * DAY_MS, (lastSyncAt?.getTime() ?? Infinity) - DAY_MS);
+    return `after:${Math.floor(since / 1000)} -in:spam -in:trash -in:drafts`;
+};
 
 export const cleanSubject = (subject: string) => subject.replace(/^\s*((re|fwd?|aw|wg)\s*:\s*)+/i, "").trim();
 
@@ -82,10 +87,11 @@ export class MailSyncService {
             } while (pageToken);
         } catch (error) {
             if (!isHistoryExpired(error)) throw error;
-            this.deps.logger.warn("Gmail history expired; re-reading the last 7 days");
+            this.deps.logger.warn("Gmail history expired; re-reading mail since the last sync");
+            const query = fallbackQuery(doc.lastSyncAt);
             let pageToken: string | undefined;
             do {
-                const page = await api.listMessages(FALLBACK_QUERY, pageToken);
+                const page = await api.listMessages(query, pageToken);
                 for (const m of page.messages ?? []) ids.add(m.id);
                 pageToken = page.nextPageToken;
             } while (pageToken);
@@ -131,6 +137,7 @@ export class MailSyncService {
         );
         if (!created && !app) return { thread, message, created };
         await this.recomputeThread(thread._id, mailbox.email, created ? message : null);
+        if (app?.sentByUserId) await this.deps.mail.setRead(thread._id, app.sentByUserId, true);
         await this.deps.contacts.linkMessage(mailbox.email, thread._id, message, created);
         if (created && direction === "inbound") {
             for (const hook of this.inboundHooks) await hook(thread._id, message._id, mailbox.email);
@@ -171,12 +178,12 @@ export class MailSyncService {
             hasAttachments: messages.some((m) => m.attachments.length > 0),
             senderIds: senders.map((id) => new Types.ObjectId(id)),
             startedBy: first.sentByUserId ?? null,
-            // A new message reopens the thread; our own reply marks it read.
+            // A new message reopens the thread; a client email makes it unread for everyone.
             ...(newMessage
                 ? {
                       snoozedUntil: null,
                       state: last.direction === "inbound" ? "needs_reply" : "awaiting_reply",
-                      unread: last.direction === "inbound",
+                      ...(newMessage.direction === "inbound" ? { unread: true, readBy: [], unreadBy: [] } : {}),
                       ...(last.direction === "inbound" ? { latestIntent: null, aiSummary: "" } : {}),
                   }
                 : {}),

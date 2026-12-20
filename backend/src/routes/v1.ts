@@ -15,6 +15,7 @@ import { createDraftsRoutes } from "../modules/drafts/drafts.js";
 import { createFilesRoutes } from "../modules/files/files.routes.js";
 import { createMailRoutes } from "../modules/mail/mail.routes.js";
 import { createMailboxRoutes } from "../modules/mailbox/mailbox.routes.js";
+import { createPulseRoutes } from "../modules/system/pulse.routes.js";
 import { createSystemRoutes } from "../modules/system/system.routes.js";
 import { createActivitiesRoutes } from "../modules/activities/activities.http.js";
 import { createRemindersRoutes } from "../modules/reminders/reminders.js";
@@ -24,7 +25,7 @@ import { createUsersRoutes } from "../modules/users/users.routes.js";
 
 const SENDS_PER_MINUTE = 20;
 
-export function createV1Routes({ config, controllers }: Container) {
+export function createV1Routes({ config, controllers, services }: Container) {
     const authLimit = rateLimit({
         windowMs: MS_PER_MINUTE,
         max: config.rateLimit.authPerMinute,
@@ -64,5 +65,6 @@ export function createV1Routes({ config, controllers }: Container) {
         .route("/", createAutomationRoutes(controllers.automation))
         .route("/", createContactsRoutes(controllers.contacts))
         .route("/", createMailRoutes(controllers.mail))
+        .route("/", createPulseRoutes(services))
         .route("/", createSystemRoutes(controllers.system));
 }

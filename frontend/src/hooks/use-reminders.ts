@@ -9,8 +9,7 @@ export const useReminders = (p: { scope?: "mine" | "all"; contactId?: string; do
     useQuery({
         queryKey: [...key, p],
         queryFn: () => api.reminders.list(p),
-        staleTime: 60_000,
-        refetchInterval: 5 * 60_000,
+        staleTime: 5 * 60_000,
     });
 
 function useReminderMutation<A, R>(fn: (args: A) => Promise<R>) {

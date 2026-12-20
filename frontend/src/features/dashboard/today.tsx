@@ -99,7 +99,7 @@ export function TodayPanel() {
                 />
             </div>
             <div className="grid gap-3 lg:grid-cols-[3fr_2fr]">
-                <div className="rounded-lg border bg-card">
+                <div className="min-w-0 rounded-lg border bg-card">
                     <h2 className="border-b px-4 py-2 text-sm font-semibold">Longest waiting for our reply</h2>
                     {t.waiting.length === 0 ? (
                         <p className="px-4 py-6 text-sm text-muted-foreground">Everyone has an answer.</p>
@@ -111,7 +111,7 @@ export function TodayPanel() {
                                         href={`/inbox?f=needs_reply&t=${w.id}`}
                                         className="flex items-center gap-3 px-4 py-2 text-sm hover:bg-muted/50"
                                     >
-                                        <span className="w-36 shrink-0 truncate font-medium">
+                                        <span className="w-32 shrink-0 truncate font-medium sm:w-36">
                                             {w.participants[0] ? displayName(w.participants[0]) : "Client"}
                                         </span>
                                         <span className="min-w-0 flex-1 truncate text-muted-foreground">
@@ -131,7 +131,7 @@ export function TodayPanel() {
                         </ul>
                     )}
                 </div>
-                <div id="reminders" className="scroll-mt-4 rounded-lg border bg-card">
+                <div id="reminders" className="min-w-0 scroll-mt-4 rounded-lg border bg-card">
                     <h2 className="border-b px-4 py-2 text-sm font-semibold">Your reminders</h2>
                     {due.length === 0 ? (
                         <p className="px-4 py-6 text-sm text-muted-foreground">

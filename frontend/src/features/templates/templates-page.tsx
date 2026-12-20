@@ -311,7 +311,7 @@ export function TemplatesPage() {
                     }
                 />
             ) : (
-                <div className="grid gap-3 md:grid-cols-2 2xl:grid-cols-3">
+                <div className="grid gap-3 lg:grid-cols-2 2xl:grid-cols-3">
                     {list.map((t) => (
                         <article key={t.id} className="flex flex-col rounded-lg border bg-card">
                             <div className="flex-1 space-y-1 px-4 pt-3 pb-2">
@@ -346,7 +346,7 @@ export function TemplatesPage() {
                                     <Eye data-icon="inline-start" />
                                     Preview
                                 </Button>
-                                <span className="ml-auto pr-1 text-xs text-muted-foreground">
+                                <span className="ml-auto truncate pr-1 text-xs text-muted-foreground">
                                     {t.usageCount ? `Used ${t.usageCount}×` : "Not used yet"}
                                 </span>
                                 {canEdit(t) && (

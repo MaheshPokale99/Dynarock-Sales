@@ -1,9 +1,10 @@
 "use client";
 
-import { Mailbox } from "lucide-react";
+import { Mailbox, PenSquare } from "lucide-react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import { EmptyState } from "@/components/common/page-header";
+import { Button } from "@/components/ui/button";
 import { useHotkeys } from "@/hooks/use-hotkeys";
 import { useThreads, useUpdateThread } from "@/hooks/use-mail";
 import { usePreferences } from "@/hooks/use-preferences";
@@ -11,6 +12,7 @@ import { useTeam } from "@/hooks/use-team";
 import type { Intent, ThreadFilters } from "@/lib/api";
 import { INTENT_LABELS } from "@/lib/labels";
 import { cn } from "@/lib/utils";
+import { useCompose } from "../compose/compose-provider";
 import { DraftsList } from "./drafts-list";
 import { folderFor } from "./folders";
 import { ListToolbar, type InboxParams } from "./list-toolbar";
@@ -91,6 +93,7 @@ export function InboxPage() {
         else if (step === 1 && query.hasNextPage && !query.isFetchingNextPage) void query.fetchNextPage();
     };
 
+    const compose = useCompose();
     const update = useUpdateThread();
     const current = threads[index];
     useHotkeys(
@@ -126,7 +129,7 @@ export function InboxPage() {
             <section
                 aria-label="Conversation list"
                 className={cn(
-                    "flex min-h-0 w-full min-w-0 flex-col bg-card",
+                    "relative flex min-h-0 w-full min-w-0 flex-col bg-card",
                     threadId && (split ? "max-lg:hidden" : "hidden"),
                     sideBySide && "border-r lg:w-[clamp(20rem,30vw,28rem)] lg:shrink-0",
                     stacked && "lg:h-[42%] lg:shrink-0 lg:border-b",
@@ -143,7 +146,7 @@ export function InboxPage() {
                     onSelect={setSelected}
                 />
                 <MailboxBanner />
-                <div className="min-h-0 flex-1 overflow-y-auto">
+                <div className="min-h-0 flex-1 overflow-y-auto max-md:pb-20">
                     {isDrafts ? (
                         <DraftsList />
                     ) : (
@@ -162,6 +165,16 @@ export function InboxPage() {
                         />
                     )}
                 </div>
+                {selected.size === 0 && (
+                    <Button
+                        size="lg"
+                        className="absolute right-4 bottom-4 h-12 rounded-full px-5 shadow-lg md:hidden"
+                        onClick={() => compose.open()}
+                    >
+                        <PenSquare data-icon="inline-start" />
+                        Compose
+                    </Button>
+                )}
             </section>
 
             {(threadId || split) && (

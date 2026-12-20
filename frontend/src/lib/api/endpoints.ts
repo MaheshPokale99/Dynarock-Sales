@@ -24,6 +24,7 @@ import type {
     InviteDetails,
     MailboxStatus,
     SendInput,
+    Pulse,
     StoredFile,
     TeamMember,
     ThreadCounts,
@@ -156,6 +157,8 @@ export const api = {
         bulk: (ids: string[], body: ThreadPatch) =>
             post<{ updated: number; failed: number }>("/threads/bulk", { ids, patch: body }),
     },
+
+    pulse: () => request<Pulse>("/pulse"),
 
     emails: {
         send: (body: SendInput) => post<SendResult>("/emails/send", body),
